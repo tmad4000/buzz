@@ -1,3 +1,4 @@
+import { GlobalQuickLine } from "@/features/quick-line/GlobalQuickLine";
 import { AppOutboxBoundary } from "./AppOutboxBoundary";
 import * as React from "react";
 import { ProtectedGlobalOverlay } from "@protected-feature-components";
@@ -775,6 +776,7 @@ export function AppShell() {
       relayUrl={communitiesHook.activeCommunity?.relayUrl}
       signerPubkey={identityQuery.data?.pubkey}
     >
+      {!isHuddleRoom ? <GlobalQuickLine /> : null}
       {!isHuddleRoom ? (
         <AppShellTrayMenu
           channels={channels}

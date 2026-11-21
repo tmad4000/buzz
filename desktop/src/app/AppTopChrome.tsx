@@ -169,6 +169,7 @@ export function AppTopChrome({
         className="flex shrink-0 items-center gap-1"
         data-testid="header-version-cluster"
       >
+        <div id="quick-line-trigger-slot" />
         <AppStamp surface="header" />
         <UpdateIndicator showLabel />
         <UpdateStatusAnnouncement />
