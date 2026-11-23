@@ -21,6 +21,7 @@ import {
   THREAD_EXPANSION_CHANGED,
   type ThreadExpansionChange,
 } from "@/features/messages/lib/threadExpansionStorage";
+import { needsParentQuote } from "@/features/messages/lib/threadParentQuote";
 import { completeThreadAncestors } from "@/features/messages/lib/unreadSidebar";
 import { THREAD_NARROW_LEVEL_CAP } from "@/features/messages/lib/threadTreeLayout";
 import { useThreadForkLayout } from "@/features/messages/ui/useThreadForkLayout";
@@ -313,7 +314,7 @@ function InlineThreadContent({
     const timer = window.setTimeout(() => setJumped(null), 2_000);
     return () => window.clearTimeout(timer);
   }, [jumped]);
-  const jumpInFlat = React.useCallback(
+  const jumpInline = React.useCallback(
     (rootId: string, messageId: string) => {
       const row = region.current?.querySelector(
         `[data-message-id="${CSS.escape(messageId)}"]`,
@@ -426,7 +427,7 @@ function InlineThreadContent({
         data-testid="inline-thread-replies"
         className="max-sm:[&_[data-testid=message-body]]:pt-4"
       >
-        {layoutEntries.map(({ message }) => {
+        {layoutEntries.map(({ message }, position) => {
           const stats = thread.index.descendantStatsByMessageId.get(message.id);
           const hasChildren = !flat && (stats?.descendantCount ?? 0) > 0;
           const open = thread.expanded.has(message.id);
@@ -444,10 +445,16 @@ function InlineThreadContent({
               )}
               <MessageThreadRow
                 parentMessages={thread.index.messageById}
-                inThreadPanel={flat}
+                inThreadPanel
+                showParentQuote={needsParentQuote(
+                  message,
+                  root.id,
+                  layoutEntries[position - 1]?.message.id ?? null,
+                  placements.get(message.id),
+                )}
                 highlighted={message.id === jumped}
                 onJumpToThreadMessage={
-                  flat ? jumpInFlat : onJumpToThreadMessage
+                  flat ? jumpInline : onJumpToThreadMessage
                 }
                 channelId={channel.id}
                 actionBarPlacement="inside"

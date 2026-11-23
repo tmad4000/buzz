@@ -399,18 +399,17 @@ test("deep sidebar retains existing parent context when experiment is off and av
       document.querySelector('[data-message-id="leaf"]'),
       "deep leaf is actually rendered in the sidebar",
     );
-    assert.equal(
-      document.querySelector('[data-testid="sidebar-reply-context"]')
-        .textContent,
-      "Replying to Jacob",
-    );
-    globalThis.__panelAgentReplyUx = true;
-    await render();
-    assert.equal(
-      document.querySelector('[data-testid="sidebar-reply-context"]'),
-      null,
-      "new quote owns context when experiment is enabled",
-    );
+    for (const enabled of [false, true]) {
+      globalThis.__panelAgentReplyUx = enabled;
+      await render();
+      assert.equal(
+        document.querySelectorAll(
+          '[data-testid="sidebar-reply-context"], [data-testid="thread-parent-quote"], [data-testid="thread-parent-stub"]',
+        ).length,
+        0,
+        "a chain needs no parent cue",
+      );
+    }
     assert.ok(
       document.querySelector('[data-message-id="leaf"]'),
       "toggling context preserves deep message",

@@ -290,7 +290,9 @@ class _ThreadMessageList extends HookWidget {
                                   _ThreadMessage(
                                     message: reply,
                                     quotedParentId:
-                                        isFlat && reply.parentId != head.id
+                                        isFlat &&
+                                            reply.parentId != head.id &&
+                                            reply.parentId != previousReply?.id
                                         ? reply.parentId
                                         : null,
                                     onJump: onJump,

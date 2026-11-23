@@ -427,7 +427,11 @@ void replyViewTests() {
       await tester.tap(find.byKey(const ValueKey('thread-flat-toggle')));
       await tester.pumpAndSettle();
       expect(nested, findsOneWidget);
-      expect(find.byKey(const ValueKey('thread-quote-nested')), findsOneWidget);
+      expect(
+        find.byType(ReplyQuote),
+        findsNothing,
+        reason: 'the parent is the row directly above',
+      );
       await _captureReplyView(tester, 'mobile-thread-flat');
       await tester.drag(nested, const Offset(-120, 0));
       await tester.pumpAndSettle();

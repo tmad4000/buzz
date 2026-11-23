@@ -39,13 +39,21 @@ test("native parent quote survives folds and jumps to the highlighted parent in 
         pubkey,
         createdAt: createdAt + 1,
       });
+      // The row above the child is this leaf, so the layout needs a quote.
+      emit({
+        channelName: "general",
+        parentEventId: ids.parent,
+        content: "A leaf acknowledgement",
+        pubkey,
+        createdAt: createdAt + 2,
+      });
       emit({
         channelName: "general",
         id: ids.child,
         parentEventId: ids.parent,
         content: "A flat child with native reply context",
         pubkey,
-        createdAt: createdAt + 2,
+        createdAt: createdAt + 3,
       });
     },
     { ids, pubkey: TEST_IDENTITIES.bob.pubkey },
@@ -61,14 +69,18 @@ test("native parent quote survives folds and jumps to the highlighted parent in 
   );
   const chip = inline.getByTestId("thread-parent-quote");
   await expect(chip).toHaveCount(1);
-  await expect(chip).toHaveText("↪ re: The parent's current first line");
+  await expect(chip).toHaveText(
+    "↳ Replying to bob: The parent's current first line",
+  );
   await expect(chip).toHaveAccessibleName(
-    "Jump to parent: The parent's current first line",
+    "Jump to parent: bob: The parent's current first line",
   );
   await summary.click();
   await expect(inline).toHaveCount(0);
   await summary.click();
-  await expect(chip).toHaveText("↪ re: The parent's current first line");
+  await expect(chip).toHaveText(
+    "↳ Replying to bob: The parent's current first line",
+  );
   await page.getByRole("button", { name: "Page", exact: true }).click();
   const coveringPage = page.getByRole("region", {
     name: "Channel Page",
@@ -162,11 +174,18 @@ test("an open thread shows the exact replying-to cue with the experiment off", a
       });
       emit({
         channelName: "general",
+        parentEventId: parentId,
+        content: "A leaf acknowledgement",
+        pubkey: childPubkey,
+        createdAt: createdAt + 2,
+      });
+      emit({
+        channelName: "general",
         id: childId,
         parentEventId: parentId,
         content: "Nested follow-up",
         pubkey: childPubkey,
-        createdAt: createdAt + 2,
+        createdAt: createdAt + 3,
       });
     },
     {

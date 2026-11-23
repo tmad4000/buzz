@@ -1,5 +1,6 @@
 import { getThreadReference } from "./threading";
 import type { TimelineMessage } from "../types";
+import type { ThreadForkPlacement } from "./threadTreeLayout";
 
 /** Nested-only native parent preview; direct-root replies already show their root.
  * The supplied index must belong to the current pane/community/identity/channel.
@@ -48,4 +49,20 @@ export function threadParentQuote(
       firstLine ||
       (parent ? "Message without text" : "reply to earlier message"),
   };
+}
+
+/**
+ * Whether the layout alone fails to say what a row answers. `aboveId` is the row
+ * rendered directly above, or null when something else is. `placement` is
+ * undefined in a flat list, where only position can say it.
+ */
+export function needsParentQuote(
+  message: Pick<TimelineMessage, "parentId">,
+  headId: string | null,
+  aboveId: string | null,
+  placement: ThreadForkPlacement | undefined,
+): boolean {
+  const { parentId } = message;
+  if (!parentId || parentId === headId || parentId === aboveId) return false;
+  return !placement || placement.clamped || !placement.inParentBlock;
 }

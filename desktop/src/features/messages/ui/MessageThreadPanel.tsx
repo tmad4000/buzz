@@ -1,6 +1,5 @@
 import type { MessageThreadPanelProps } from "./MessageThreadPanel.types";
-import { useFeatureEnabled } from "@/shared/features";
-import { threadParentQuote } from "../lib/threadParentQuote";
+import { needsParentQuote } from "../lib/threadParentQuote";
 import { hasNestedReplies } from "../lib/flatThreadView";
 import { ThreadOrderSetting } from "./ThreadOrderSetting";
 import { useDeliberateRows, useFlatThreadPanel } from "./useFlatThreadPanel";
@@ -19,7 +18,6 @@ import {
 } from "./useVisibleThreadReplies";
 import { ThreadWindowRange } from "./ThreadWindowRange";
 import { useThreadDisplayPolicy } from "./useThreadDisplayPolicy";
-import { sidebarVisualMessage } from "@/features/messages/lib/unreadSidebar";
 import { useThreadForkLayout } from "./useThreadForkLayout";
 import {
   getThreadReplyIndentRem,
@@ -152,7 +150,6 @@ export function MessageThreadPanel({
   autoSendDraftKey = null,
   onAutoSubmitComplete,
 }: MessageThreadPanelProps) {
-  const agentReplyUx = useFeatureEnabled("agentReplyUx");
   const threadBodyRef = React.useRef<HTMLDivElement>(null);
   const threadContentRef = React.useRef<HTMLDivElement>(null);
   const threadComposerWrapperRef = React.useRef<HTMLDivElement>(null);
@@ -566,6 +563,11 @@ export function MessageThreadPanel({
       }
     });
   };
+  /** Folded replies between two rows mean neither is directly above the other. */
+  const rowAboveId = (index: number) => {
+    const above = layoutReplies[index - 1]?.message.id ?? null;
+    return above && !runProjection.runs.has(above) ? above : null;
+  };
   const compactSummary = (
     message: TimelineMessage,
     summary: NonNullable<MainTimelineEntry["summary"]>,
@@ -842,35 +844,14 @@ export function MessageThreadPanel({
                           </button>
                         ) : null}
                         {showUnreadDivider ? <UnreadDivider /> : null}
-                        {isSidebar &&
-                        !agentReplyUx &&
-                        entry.message.depth > 2 &&
-                        !(
-                          channelId &&
-                          onJumpToThreadMessage &&
-                          threadParentQuote(
-                            entry.message,
-                            sidebar.index.messageById,
-                            channelId,
-                          )
-                        ) ? (
-                          <div
-                            className="min-w-0 pt-2 text-xs text-muted-foreground"
-                            style={{
-                              marginInlineStart: `${getThreadReplyIndentRem(2) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
-                            }}
-                            data-testid="sidebar-reply-context"
-                          >
-                            <span className="inline-block max-w-full truncate rounded-full bg-muted px-2 py-0.5">
-                              Replying to{" "}
-                              {sidebar.index.messageById.get(
-                                entry.message.parentId ?? "",
-                              )?.author ?? "earlier reply"}
-                            </span>
-                          </div>
-                        ) : null}
                         <MessageThreadRow
                           inThreadPanel
+                          showParentQuote={needsParentQuote(
+                            entry.message,
+                            threadHeadId,
+                            rowAboveId(index),
+                            placements.get(entry.message.id),
+                          )}
                           parentMessages={sidebar.index.messageById}
                           onJumpToThreadMessage={onJumpToThreadMessage}
                           highlighted={

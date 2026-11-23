@@ -8,6 +8,7 @@ const ids = {
   reply: "a3".repeat(32),
   nested: "a4".repeat(32),
   late: "a5".repeat(32),
+  back: "a6".repeat(32),
 };
 const shots =
   process.env.BUZZ_TELEGRAM_REPLY_SCREENSHOTS ??
@@ -58,6 +59,7 @@ async function emitThread(page: Page, filler: number) {
       send(ids.other, "Lunch is at noon", bob);
       send(ids.nested, "It landed this morning", bob, ids.reply);
       send(ids.late, "Then Thursday works for me", alice, ids.root);
+      send(ids.back, "The fix also covers CSV", bob, ids.reply);
     },
     {
       ids,
@@ -108,7 +110,7 @@ test("Timeline reply stays flat, keeps the draft, and publishes ordinary reply t
   await order(page).selectOption("timeline");
   const timeline = page.getByTestId("message-timeline");
   const input = page.getByTestId("message-input").first();
-  await expect(timeline.getByTestId("timeline-reply-quote")).toHaveCount(3);
+  await expect(timeline.getByTestId("timeline-reply-quote")).toHaveCount(4);
   await waitForAnimations(page);
   await page.screenshot({ path: `${shots}/desktop-timeline.png` });
 
@@ -156,7 +158,7 @@ test("Timeline reply stays flat, keeps the draft, and publishes ordinary reply t
   await expect(
     timeline.getByText("Great, I will announce it", { exact: true }),
   ).toBeVisible();
-  await expect(timeline.getByTestId("timeline-reply-quote")).toHaveCount(4);
+  await expect(timeline.getByTestId("timeline-reply-quote")).toHaveCount(5);
   await expect(order(page)).toHaveValue("timeline");
 
   // The next message is top-level again.
@@ -218,7 +220,8 @@ test("Tapping a Timeline quote jumps to a distant original and highlights it in 
   await expect(row(page, ids.reply)).not.toBeInViewport();
   const quote = page
     .getByTestId("timeline-reply-quote")
-    .filter({ hasText: "Yes, if the import fix lands" });
+    .filter({ hasText: "Yes, if the import fix lands" })
+    .first();
   await quote.click();
   await expect(row(page, ids.reply)).toBeInViewport();
   await expect(row(page, ids.reply)).toHaveClass(/route-target-highlight/);
@@ -258,7 +261,7 @@ test("One thread can be flat, is remembered, and leaves other threads nested", a
           rows.map((item) => item.getAttribute("data-message-id")),
         ),
     )
-    .toEqual([ids.reply, ids.nested, ids.late]);
+    .toEqual([ids.reply, ids.nested, ids.late, ids.back]);
   await expect(replies.getByTestId("sidebar-hide-branch")).toHaveCount(0);
   const quote = replies.getByTestId("thread-parent-quote");
   await expect(quote).toHaveCount(1);
