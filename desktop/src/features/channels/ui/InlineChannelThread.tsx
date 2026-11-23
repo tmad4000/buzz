@@ -21,10 +21,9 @@ import {
   THREAD_EXPANSION_CHANGED,
   type ThreadExpansionChange,
 } from "@/features/messages/lib/threadExpansionStorage";
-import {
-  completeThreadAncestors,
-  sidebarVisualMessage,
-} from "@/features/messages/lib/unreadSidebar";
+import { completeThreadAncestors } from "@/features/messages/lib/unreadSidebar";
+import { THREAD_NARROW_LEVEL_CAP } from "@/features/messages/lib/threadTreeLayout";
+import { useThreadForkLayout } from "@/features/messages/ui/useThreadForkLayout";
 import { THREAD_REPLY_ROW_MARGIN_INLINE_REM } from "@/features/messages/lib/threadTreeLayout";
 import type { TimelineMessage } from "@/features/messages/types";
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
@@ -352,6 +351,13 @@ function InlineThreadContent({
         : [],
     [rootOpen, available, previewIds, limit],
   );
+  const { placements, rows: layoutEntries } = useThreadForkLayout(
+    thread.index,
+    root.id,
+    THREAD_NARROW_LEVEL_CAP,
+    entries,
+    flat,
+  );
   const rows = React.useMemo(
     () => entries.map((entry) => entry.message),
     [entries],
@@ -420,12 +426,19 @@ function InlineThreadContent({
         data-testid="inline-thread-replies"
         className="max-sm:[&_[data-testid=message-body]]:pt-4"
       >
-        {entries.map(({ message }) => {
+        {layoutEntries.map(({ message }) => {
           const stats = thread.index.descendantStatsByMessageId.get(message.id);
           const hasChildren = !flat && (stats?.descendantCount ?? 0) > 0;
           const open = thread.expanded.has(message.id);
           return (
-            <div key={message.renderKey ?? message.id}>
+            <div
+              key={message.renderKey ?? message.id}
+              className={
+                placements.get(message.id)?.startsConversation
+                  ? "mt-3"
+                  : undefined
+              }
+            >
               {flat ? null : (
                 <span className="sr-only">Reply depth {message.depth}</span>
               )}
@@ -439,7 +452,7 @@ function InlineThreadContent({
                 channelId={channel.id}
                 actionBarPlacement="inside"
                 currentPubkey={currentPubkey}
-                message={sidebarVisualMessage(message)}
+                message={message}
                 profiles={combinedProfiles}
                 showDepthGuides={false}
                 onReply={setReplyTarget}

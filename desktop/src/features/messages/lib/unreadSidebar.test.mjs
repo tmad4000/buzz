@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  unreadBranchPaths,
-  sidebarReplies,
-  sidebarVisualMessage,
-} from "./unreadSidebar.ts";
+import { unreadBranchPaths, sidebarReplies } from "./unreadSidebar.ts";
 const message = (id, parentId = null, createdAt = 1) => ({
   id,
   parentId,
@@ -38,15 +34,4 @@ test("malformed parent cycles terminate and do not invent ancestors", () => {
   const cycle = [message("a", "b"), message("b", "a")];
   assert.deepEqual([...unreadBranchPaths(cycle, new Set(["a"])).keys()], ["b"]);
   assert.equal(unreadBranchPaths(messages, new Set(["missing"])).size, 0);
-});
-
-test("visual cap preserves actual parents and stable message identity", () => {
-  const original = { ...message("leaf", "deep"), depth: 9 };
-  const visual = sidebarVisualMessage(original);
-  assert.equal(visual.depth, 2);
-  assert.equal(visual.parentId, "deep");
-  assert.equal(original.depth, 9);
-  assert.equal(sidebarVisualMessage(original), visual);
-  const shallow = { ...message("branch", "root"), depth: 1 };
-  assert.equal(sidebarVisualMessage(shallow), shallow);
 });

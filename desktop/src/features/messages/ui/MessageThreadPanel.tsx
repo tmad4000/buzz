@@ -20,8 +20,11 @@ import {
 import { ThreadWindowRange } from "./ThreadWindowRange";
 import { useThreadDisplayPolicy } from "./useThreadDisplayPolicy";
 import { sidebarVisualMessage } from "@/features/messages/lib/unreadSidebar";
+import { useThreadForkLayout } from "./useThreadForkLayout";
 import {
   getThreadReplyIndentRem,
+  THREAD_FOCUS_LEVEL_CAP,
+  THREAD_NARROW_LEVEL_CAP,
   THREAD_REPLY_BODY_OFFSET_REM,
 } from "@/features/messages/lib/threadTreeLayout";
 import { useUnreadSidebarThread } from "./useUnreadSidebarThread";
@@ -460,13 +463,20 @@ export function MessageThreadPanel({
     isFocusMode &&
     (threadRepliesPending || repliesRenderState === "list");
 
+  const { placements, rows: layoutReplies } = useThreadForkLayout(
+    sidebar.index,
+    threadHeadId,
+    isSidebar ? THREAD_NARROW_LEVEL_CAP : THREAD_FOCUS_LEVEL_CAP,
+    deferredThreadReplies,
+    flat,
+  );
   const shouldShowThreadBranchGuides = React.useMemo(
-    () => !isSidebar && hasNestedThreadBranches(deferredThreadReplies),
-    [deferredThreadReplies, isSidebar],
+    () => !isSidebar && hasNestedThreadBranches(layoutReplies),
+    [layoutReplies, isSidebar],
   );
   const { highlightedBranch, threadReplyRenderItems } =
     useThreadReplyRenderItems({
-      deferredThreadReplies,
+      deferredThreadReplies: layoutReplies,
       firstUnreadReplyId,
       hoveredCollapseBranchId,
       isHuddleTranscript,
@@ -810,6 +820,8 @@ export function MessageThreadPanel({
                       <div
                         className={cn(
                           "flex flex-col gap-0",
+                          placements.get(entry.message.id)
+                            ?.startsConversation && "mt-3",
                           entry.summary &&
                             "group/message rounded-2xl px-0 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                         )}
@@ -894,11 +906,7 @@ export function MessageThreadPanel({
                           }
                           isContinuation={isContinuation}
                           isUnread={isMessageUnreadById?.(entry.message.id)}
-                          message={
-                            isSidebar
-                              ? sidebarVisualMessage(entry.message)
-                              : entry.message
-                          }
+                          message={entry.message}
                           onCollapseDepthGuide={handleCollapseDepthGuide}
                           onCollapseDepthGuideHoverChange={
                             handleCollapseBranchHoverChange
@@ -966,7 +974,7 @@ export function MessageThreadPanel({
                             data-testid="sidebar-hide-branch"
                             data-thread-head-id={entry.message.id}
                             style={{
-                              marginInlineStart: `${getThreadReplyIndentRem(Math.min(2, entry.message.depth)) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
+                              marginInlineStart: `${getThreadReplyIndentRem(entry.message.depth) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
                             }}
                             className="h-7 text-xs text-muted-foreground hover:text-foreground"
                             onClick={() => toggleSidebarBranch(entry.message)}
