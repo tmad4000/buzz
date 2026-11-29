@@ -4,11 +4,69 @@ const KEY = /^[0-9a-f]{64}$/;
 const DOMAIN =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/i;
 
+// A bare dotted name ("j.smith", "ann.lee") is far more often a person than a
+// website. Without a scheme or a path, only treat the input as a website when
+// its last label is a country code or a common/reserved top-level domain;
+// anything else still works as `https://…` or with a path.
+const COMMON_TLDS = new Set([
+  "com",
+  "org",
+  "net",
+  "edu",
+  "gov",
+  "mil",
+  "int",
+  "io",
+  "ai",
+  "app",
+  "dev",
+  "info",
+  "biz",
+  "xyz",
+  "online",
+  "site",
+  "tech",
+  "store",
+  "shop",
+  "blog",
+  "cloud",
+  "travel",
+  "aero",
+  "news",
+  "media",
+  "social",
+  "agency",
+  "studio",
+  "page",
+  "website",
+  "pro",
+  "coop",
+  "museum",
+  "health",
+  "bank",
+  "insurance",
+  "example",
+  "test",
+  "invalid",
+  "localhost",
+]);
+
+export function looksLikeBareDomain(authority: string) {
+  if (!DOMAIN.test(authority)) return false;
+  const tld = authority.slice(authority.lastIndexOf(".") + 1).toLowerCase();
+  return tld.length === 2 || COMMON_TLDS.has(tld);
+}
+
 export function websiteRecipientDraft(input: string) {
   const value = input.trim();
   const hasScheme = /^https?:\/\//i.test(value);
   const authority = value.split(/[/?#]/, 1)[0].replace(/:\d+$/, "");
-  if (!hasScheme && !DOMAIN.test(authority)) return null;
+  const hasPath = /[/?#]/.test(value);
+  if (
+    !hasScheme &&
+    !(hasPath ? DOMAIN.test(authority) : looksLikeBareDomain(authority))
+  )
+    return null;
   try {
     const url = new URL(hasScheme ? value : `https://${value}`);
     // Never turn a pasted website into a directory search, even when the

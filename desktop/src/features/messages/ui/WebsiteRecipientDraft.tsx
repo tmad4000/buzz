@@ -51,7 +51,9 @@ export function WebsiteRecipientDraft({
   );
 
   const agents = useManagedAgentsQuery({ enabled: mode === "private" });
-  const channels = useChannelsQuery({ enabled: false });
+  // Membership decides whether the official agent can be messaged here; load
+  // it for an explicit lookup instead of relying on another screen's cache.
+  const channels = useChannelsQuery({ enabled: mode === "official" });
   const personalAgents = (agents.data ?? []).filter(
     (agent) =>
       agent.relayUrl === relayUrl &&
@@ -84,8 +86,9 @@ export function WebsiteRecipientDraft({
         "Couldn't confirm the designated agent's verified owner in this community.",
       );
     }
+    const channelList = channels.data ?? (await channels.refetch()).data ?? [];
     const sharedChannels = new Set(
-      (channels.data ?? [])
+      channelList
         .filter((channel) => channel.isMember && channel.archivedAt === null)
         .map((channel) => channel.id),
     );
@@ -187,6 +190,21 @@ export function WebsiteRecipientDraft({
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
+      )}
+      {mode === "official" && !contact && !pending && error && (
+        <div
+          className="max-w-2xl space-y-2 rounded-lg border p-3 text-sm"
+          data-testid="website-private-fallback"
+          role="status"
+        >
+          <p>
+            No verified official agent for {draft.domain}. Nothing was sent to
+            the site. You can still ask your own agent privately.
+          </p>
+          <Button onClick={readPage} size="sm" variant="outline">
+            Ask my agent privately
+          </Button>
+        </div>
       )}
       {mode === "private" && (
         <div className="max-w-2xl space-y-3">

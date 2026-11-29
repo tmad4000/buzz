@@ -241,7 +241,39 @@ test("signed hosting delegation verifies and an invalid binding stays private", 
   await expect(
     page.getByRole("button", { name: `Message ${FORGED}` }),
   ).toHaveCount(0);
+  // An unverifiable binding steers to private help instead of dead-ending.
+  const fallback = page.getByTestId("website-private-fallback");
+  await expect(fallback).toContainText(
+    `No verified official agent for ${FORGED}. Nothing was sent to the site.`,
+  );
+  expect(await commands(page, "read_website_recipient")).toEqual([]);
+  await fallback
+    .getByRole("button", { name: "Ask my agent privately" })
+    .click();
+  await expect(
+    page.getByText("Private help in a direct message to your agent."),
+  ).toBeVisible();
+  await expect
+    .poll(() => commands(page, "read_website_recipient"))
+    .toHaveLength(1);
   expect(await commands(page, "open_dm", "send_channel_message")).toEqual([]);
+});
+
+test("a typed dotted personal name stays a directory search", async ({
+  page,
+}) => {
+  await install(page);
+  const to = page.getByRole("combobox", { name: "To" });
+  const lookup = page.getByRole("button", { name: "Look up official contact" });
+  await to.fill("j.smith");
+  await expect(lookup).toHaveCount(0);
+  await to.fill(DELEGATED);
+  await expect(lookup).toBeVisible();
+  await to.fill("https://j.smith");
+  await expect(lookup).toBeVisible();
+  expect(
+    await commands(page, "lookup_website_recipient", "read_website_recipient"),
+  ).toEqual([]);
 });
 
 test("an ordinary domain and an unreadable page offer private pasted text", async ({
