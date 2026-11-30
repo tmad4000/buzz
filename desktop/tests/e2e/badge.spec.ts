@@ -468,11 +468,15 @@ test("thread-only activity in an offscreen DM stays primary", async ({
     },
   );
 
-  const threadSummary = page.getByTestId("message-thread-summary").first();
-  await expect(threadSummary).toBeVisible();
-  await threadSummary.click();
+  // Open the side panel explicitly. The summary toggles inline replies.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page
+    .locator(`[data-testid="open-thread-side-panel"][data-thread-head-id="${rootEventId}"]`)
+    .click();
   await expect(page.getByTestId("message-thread-panel")).toBeVisible();
   await page.getByTestId("auxiliary-panel-close").click();
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await expect(page.getByTestId("channel-alice-tyler")).not.toBeInViewport();
   const threadReadSecond = await page.evaluate(() =>
     Math.floor(Date.now() / 1000),
   );

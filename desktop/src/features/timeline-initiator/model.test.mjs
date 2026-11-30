@@ -134,9 +134,10 @@ test("filters retain reply identity and ordering under selected roots and All ke
 });
 
 test("cycles a primary shifted Y chord and ignores repeats, composition, or competing modifiers", () => {
+  const mac = /mac|iphone|ipad|ipod/i.test(globalThis.navigator?.platform ?? "");
   const chord = {
-    ctrlKey: true,
-    metaKey: false,
+    ctrlKey: !mac,
+    metaKey: mac,
     shiftKey: true,
     altKey: false,
     isComposing: false,
@@ -150,7 +151,7 @@ test("cycles a primary shifted Y chord and ignores repeats, composition, or comp
     { isComposing: true },
     { defaultPrevented: true },
     { altKey: true },
-    { metaKey: true },
+    { metaKey: true, ctrlKey: true },
     { shiftKey: false },
     { key: "U" },
   ]) {

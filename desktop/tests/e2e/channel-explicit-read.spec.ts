@@ -103,7 +103,7 @@ async function start(page: Page, mode: "explicit" | "after-seen" = "explicit") {
   await open(page, "general");
   await waitForLive(page, "general");
   if (mode === "after-seen") {
-    await page.keyboard.press("Control+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("read-mode-after-seen").click();
     await page.getByTestId("settings-back-to-app").click();
@@ -386,7 +386,7 @@ test("settings name both modes and default to the deliberate one", async ({
   await installMockBridge(page);
   await page.goto("/");
   await open(page, "general");
-  await page.keyboard.press("Control+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await page.getByTestId("settings-nav-appearance").click();
   const settings = page.getByTestId("read-mode-settings");
   await settings.scrollIntoViewIfNeeded();
