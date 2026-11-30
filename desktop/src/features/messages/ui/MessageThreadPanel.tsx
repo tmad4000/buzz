@@ -1,6 +1,9 @@
 import type { MessageThreadPanelProps } from "./MessageThreadPanel.types";
 import { useFeatureEnabled } from "@/shared/features";
 import { threadParentQuote } from "../lib/threadParentQuote";
+import { hasNestedReplies } from "../lib/flatThreadView";
+import { ThreadOrderSetting } from "./ThreadOrderSetting";
+import { useDeliberateRows, useFlatThreadPanel } from "./useFlatThreadPanel";
 import { buildThreadRoutingEntries } from "../lib/threadRouting";
 import { useThreadReplyRenderItems } from "./useThreadReplyRenderItems";
 import { useAppShell } from "@/app/AppShellContext";
@@ -314,7 +317,15 @@ export function MessageThreadPanel({
     ],
   );
 
-  const runProjection = opening.project(sidebar.entries);
+  const nested = opening.project(sidebar.entries);
+  const { flat, setFlat, runProjection } = useFlatThreadPanel({
+    enabled: hasStoredDisclosure,
+    currentPubkey,
+    channelId,
+    root: threadHeadId,
+    index: sidebar.index,
+    nested,
+  });
   const effectiveReplies = hasStoredDisclosure
     ? runProjection.entries
     : threadReplies;
@@ -338,7 +349,8 @@ export function MessageThreadPanel({
       jump: (id) => scrollToMessage(id, { highlight: true }),
     }),
   });
-  const useBoundedReplyWindow = hasStoredDisclosure && !useOpeningDefaults;
+  const useBoundedReplyWindow =
+    hasStoredDisclosure && (flat || !useOpeningDefaults);
   const rowWindow = useThreadRowWindow(
     effectiveReplies,
     `${channelId}:${currentPubkey}:${threadHeadId}`,
@@ -368,7 +380,7 @@ export function MessageThreadPanel({
     [deferredThreadReplies, scrollTargetId, threadHeadId],
   );
   const isThreadHeadRepliesCollapsed = hasStoredDisclosure
-    ? !sidebarExpanded.has(threadHeadId ?? "")
+    ? !flat && !sidebarExpanded.has(threadHeadId ?? "")
     : collapsedThreadHeadId === threadHeadId && !scrollTargetIsVisibleReply;
 
   const visibleReadRows = React.useMemo(
@@ -399,9 +411,17 @@ export function MessageThreadPanel({
     threadHeadId,
     visibleReadRows,
   );
+  const deliberateRows = useDeliberateRows(
+    flat,
+    readMode,
+    sidebarExpanded.has(threadHeadId ?? "")
+      ? nested.entries.filter(({ message }) => !nested.runs.has(message.id))
+      : EMPTY_THREAD_REPLIES,
+    visibleReadRows,
+  );
   useVisibleThreadReplies(
     threadBodyRef,
-    visibleReadRows,
+    deliberateRows,
     onSidebarRepliesRevealed,
     threadHeadId ?? "",
     `${channelId}:${currentPubkey}:${threadHeadId}`,
@@ -440,10 +460,6 @@ export function MessageThreadPanel({
     isFocusMode &&
     (threadRepliesPending || repliesRenderState === "list");
 
-  const threadMessages = React.useMemo(
-    () => deferredThreadReplies.map((entry) => entry.message),
-    [deferredThreadReplies],
-  );
   const shouldShowThreadBranchGuides = React.useMemo(
     () => !isSidebar && hasNestedThreadBranches(deferredThreadReplies),
     [deferredThreadReplies, isSidebar],
@@ -454,7 +470,7 @@ export function MessageThreadPanel({
       firstUnreadReplyId,
       hoveredCollapseBranchId,
       isHuddleTranscript,
-      isSidebar,
+      isSidebar: isSidebar || flat,
       threadHead,
       threadHeadId,
     });
@@ -474,7 +490,7 @@ export function MessageThreadPanel({
       threadRepliesPending ||
       !opening.readyToPosition ||
       repliesRenderState === "pending",
-    messages: threadMessages,
+    messages: paintedRows,
     highlightTargetMessage: scrollTargetHighlights,
     onTargetReached: () => {
       opening.positionDone();
@@ -653,6 +669,7 @@ export function MessageThreadPanel({
         )}
 
         {hasStoredDisclosure &&
+        !flat &&
         sidebarExpanded.has(threadHead.id) &&
         deferredThreadReplies.length > 0 ? (
           <button
@@ -938,6 +955,7 @@ export function MessageThreadPanel({
                           )}
                         />
                         {hasStoredDisclosure &&
+                        !flat &&
                         sidebarExpanded.has(entry.message.id) &&
                         sidebarMessages.some(
                           (m) => m.parentId === entry.message.id,
@@ -1148,6 +1166,12 @@ export function MessageThreadPanel({
           isHuddleTranscript ? undefined : (
             <MessageThreadPanelHeader
               headerLeading={headerLeading}
+              headerTrailing={
+                hasStoredDisclosure &&
+                (flat || hasNestedReplies(sidebar.index, threadHead.id)) ? (
+                  <ThreadOrderSetting flat={flat} onChange={setFlat} />
+                ) : null
+              }
               headerTitle={headerTitle}
               headerTitleAriaLabel={headerTitleAriaLabel}
               isFocusMode={isFocusMode}
