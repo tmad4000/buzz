@@ -7,6 +7,7 @@ import { OutboxContext } from "./OutboxProvider.tsx";
 import {
   OUTBOX_ROW_EXIT_MS,
   OutboxRows,
+  outboxRowLabel,
   outboxRowPresentation,
 } from "./OutboxRows.tsx";
 import { outboxStorage } from "./storage.ts";
@@ -200,14 +201,10 @@ test("a will-retry send keeps the stuck-send reason visible in the slim row", as
     ]);
     const slim = article(container);
     assert.equal(slim.dataset.outboxPresentation, "slim");
+    // The reason is part of the polite live region, not only a tooltip.
     assert.equal(
       slim.querySelector('[role="status"]').textContent,
-      "Not sent yet · will retry",
-    );
-    assert.ok(
-      slim.textContent.includes(
-        "Waiting for this community's account to be available.",
-      ),
+      "Not sent yet · will retryWaiting for this community's account to be available.",
     );
   } finally {
     await cleanup();
@@ -308,7 +305,7 @@ test("clicking or pressing the slim row expands it, and Hide returns focus to th
       (button) => button.textContent === "Hide",
     );
     assert.ok(hide);
-    assert.equal(hide.getAttribute("aria-expanded"), "true");
+    assert.equal(hide.getAttribute("aria-expanded"), null);
     assert.equal(document.activeElement, hide, "focus moves into the card");
     await act(() => hide.click());
     row = article(container);
@@ -352,4 +349,84 @@ test("several pending sends stack slim in sequence order under a height cap", as
   } finally {
     await cleanup();
   }
+});
+
+test("one status node survives sending -> refused, so the refusal is announced", async () => {
+  const { container, render, cleanup } = await mount();
+  try {
+    await render([record()]);
+    const status = article(container).querySelector('[role="status"]');
+    await render([record({ state: "failed", error: "blocked: policy" })]);
+    const card = article(container);
+    assert.equal(card.dataset.outboxPresentation, "card");
+    assert.equal(card.querySelectorAll('[role="status"]').length, 1);
+    assert.equal(card.querySelector('[role="status"]'), status);
+    assert.equal(status.textContent, "Could not sendblocked: policy");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a background presentation change never takes focus", async () => {
+  const { container, render, cleanup } = await mount();
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  try {
+    await render([record({ state: "failed", error: "x" })]);
+    const retry = article(container).querySelector("button");
+    // The user visits the card, then leaves to the page (relatedTarget null).
+    retry.focus();
+    retry.blur();
+    assert.equal(document.activeElement, document.body);
+    await render([record({ state: "sending", error: "x" })]);
+    assert.equal(document.activeElement, document.body);
+    outside.focus();
+    await render([record({ state: "failed", error: "y" })]);
+    assert.equal(document.activeElement, outside);
+  } finally {
+    outside.remove();
+    await cleanup();
+  }
+});
+
+test("a removed card leaves at once; only a slim line collapses", async () => {
+  const { container, render, cleanup } = await mount();
+  try {
+    await render([record({ state: "failed", error: "x" })]);
+    await render([]);
+    assert.equal(container.querySelector("section"), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("switching conversation drops leaving rows instead of animating them", async () => {
+  const { container, render, cleanup } = await mount();
+  try {
+    await render([record()]);
+    await render([record()], { channelId: "other" });
+    assert.equal(container.querySelector("section"), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("labels cover every state truthfully", () => {
+  const label = (overrides, offline = false) =>
+    outboxRowLabel(record(overrides), offline);
+  assert.equal(label({ state: "waiting" }), "Waiting to send…");
+  assert.equal(label({ state: "waiting" }, true), "Will send when online");
+  assert.equal(label({ state: "waiting", error: "x" }), "Not sent yet · will retry");
+  assert.equal(
+    label({ state: "waiting", error: "x", deliveryUncertain: true }),
+    "Delivery not confirmed · will retry",
+  );
+  assert.equal(label({ state: "sending" }), "Sending…");
+  assert.equal(label({ state: "failed" }), "Could not send");
+  assert.equal(
+    label({ state: "failed", deliveryUncertain: true }),
+    "Delivery not confirmed",
+  );
+  assert.equal(label({ state: "editing" }), "Editing · not sent");
+  assert.equal(label({ accepted: true, error: "x" }), "Sent · Agent start pending");
 });
