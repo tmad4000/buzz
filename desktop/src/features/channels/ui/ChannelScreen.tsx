@@ -898,6 +898,12 @@ export function ChannelScreen({
   }, [handleCloseThread, requireThreadEditResolution, view.changeMode]);
   const [threadReplyFocusRequest, setReplyFocus] = useScopedReplyFocus(activeChannelId, effectiveOpenThreadHeadId);
   // preserveOrder: a Results-view Reply keeps the current view and scrolls to the reply like the Timeline.
+  // Stable: ChannelPane is memoized, so an inline handler would re-render it on every pass.
+  const selectThreadReplyTarget = React.useCallback((message: TimelineMessage) => {
+    if (!effectiveOpenThreadHeadId || !requireThreadEditResolution()) return;
+    handleSelectThreadReplyTarget(message);
+    setReplyFocus({ channelId: activeChannelId, rootId: effectiveOpenThreadHeadId, pending: true });
+  }, [activeChannelId, effectiveOpenThreadHeadId, handleSelectThreadReplyTarget, requireThreadEditResolution, setReplyFocus]);
   const openTimelineReply = React.useCallback((message: TimelineMessage, preserveOrder = false) => {
     if (!requireThreadEditResolution()) return;
     if (flatTimeline && !preserveOrder) view.changeMode("threads");
@@ -1118,11 +1124,7 @@ export function ChannelScreen({
                   }}
                   onOpenThread={handleOpenThreadAndCloseAgentSession}
                   threadReplyFocusRequest={threadReplyFocusRequest}
-                  onSelectThreadReplyTarget={(message) => {
-                    if (!effectiveOpenThreadHeadId || !requireThreadEditResolution()) return;
-                    handleSelectThreadReplyTarget(message);
-                    setReplyFocus({ channelId: activeChannelId, rootId: effectiveOpenThreadHeadId, pending: true });
-                  }}
+                  onSelectThreadReplyTarget={selectThreadReplyTarget}
                   onSendMessage={handleSendMessage}
                   onSendToChannel={handleSendToChannel}
                   onSendVideoReviewComment={effectiveSendVideoReviewComment}
