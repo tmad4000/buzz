@@ -3,7 +3,10 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
 import ts from "typescript";
-import { resolveNestedRoutingTarget } from "../lib/threadRouting.ts";
+import {
+  resolveManualThreadDestination,
+  resolveNestedRoutingTarget,
+} from "../lib/threadRouting.ts";
 import { resolveSentDraftKey } from "./draftSubmitKey.ts";
 function load(scope) {
   const ast = ts.createSourceFile(
@@ -89,6 +92,9 @@ function setup() {
       entry("pending", "head", { pending: true }),
     ],
     resolveNestedRoutingTarget,
+    // Send-to-Thread picker (4c544c46a): no chosen destination here.
+    resolveManualThreadDestination,
+    routing: { destination: null },
     onCaptureRoutedSend: () => {
       throw Error("must not use main root observer in nested scope");
     },

@@ -10,7 +10,10 @@ import {
   DraftEditorPresentationContext,
 } from "@/features/conversations/ConversationDraftEditors";
 import { DraftEditorCoordinator } from "@/features/conversations/draftEditorCoordinator";
-import { resolveNestedRoutingTarget } from "../lib/threadRouting.ts";
+import {
+  resolveManualThreadDestination,
+  resolveNestedRoutingTarget,
+} from "../lib/threadRouting.ts";
 import { resolveSentDraftKey } from "./draftSubmitKey.ts";
 
 // Extract the actual callback, not a hand-written replica. Production host tests
@@ -92,8 +95,14 @@ test("chosen-thread submit synchronously locks real ownership and stale callback
     const scope = {
       durableOutbox: false,
       threadRoutingScope: undefined,
-      threadRoutingEntries: undefined,
+      // The picker only offers loaded, routable channel roots (4c544c46a).
+      threadRoutingEntries: [
+        { message: { id: "chosen-root", kind: 9 }, summary: null },
+      ],
       resolveNestedRoutingTarget,
+      // No pending picker choice: the explicit id below is the destination.
+      resolveManualThreadDestination,
+      routing: { destination: null },
       presentationRef: {
         current: {
           ...old,
