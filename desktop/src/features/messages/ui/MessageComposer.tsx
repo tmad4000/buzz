@@ -40,7 +40,7 @@ import { useMentions } from "@/features/messages/lib/useMentions";
 import { getPersistentAgentAudienceScope } from "@/features/messages/lib/persistentAgentAudience";
 import { setKeepMentionedAgentsPinned } from "@/features/messages/lib/autoPinMentionedAgentsPreference";
 import { useIdentityQuery } from "@/shared/api/hooks";
-import { CUSTOM_EMOJI_NODE_NAME } from "@/features/messages/lib/customEmojiNode";
+import { useComposerEmojiInsert } from "./useComposerEmojiInsert";
 import {
   type AutocompleteEdit,
   type LinkSelectionInfo,
@@ -581,36 +581,13 @@ function MessageComposerImpl({
     ],
   );
   // ── Emoji insertion ─────────────────────────────────────────────────
-  const insertEmoji = React.useCallback(
-    (emoji: string) => {
-      if (!richText.editor) return;
-      const match = /^:([^:\s]+):$/.exec(emoji);
-      const shortcode = match?.[1]?.toLowerCase();
-      const known =
-        shortcode &&
-        customEmoji.some((e) => e.shortcode.toLowerCase() === shortcode);
-      if (known && shortcode) {
-        richText.editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: CUSTOM_EMOJI_NODE_NAME,
-            attrs: {
-              shortcode,
-              src:
-                customEmoji.find((e) => e.shortcode.toLowerCase() === shortcode)
-                  ?.url ?? "",
-            },
-          })
-          .insertContent(" ")
-          .run();
-      } else {
-        richText.editor.chain().focus().insertContent(emoji).run();
-      }
+  const insertEmoji = useComposerEmojiInsert(
+    richText.editor,
+    customEmoji,
+    React.useCallback(() => {
       setIsEmojiPickerOpen(false);
       mentions.clearMentions();
-    },
-    [richText.editor, mentions.clearMentions, customEmoji],
+    }, [mentions.clearMentions]),
   );
   const mentionPicker = useComposerMentionPicker({
     mentions,
