@@ -67,6 +67,7 @@ import { useFetchOlderMessages } from "@/features/messages/useFetchOlderMessages
 import { useIndependentThreadPanel } from "@/features/messages/useIndependentThreadPanel";
 import { useThreadReplies } from "@/features/messages/useThreadReplies";
 import { useChannelTyping } from "@/features/messages/useChannelTyping";
+import type { ReplyFocusRequest } from "@/features/messages/lib/useReplyComposerFocus";
 import type { TimelineMessage } from "@/features/messages/types";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
 import { useRelaySelfQuery } from "@/features/moderation/hooks";
@@ -895,19 +896,32 @@ export function ChannelScreen({
     if (mode === "timeline") handleCloseThread();
     view.changeMode(mode);
   }, [handleCloseThread, requireThreadEditResolution, view.changeMode]);
+  const [replyFocus, setReplyFocus] = React.useState<(ReplyFocusRequest & {
+    channelId: string | null; rootId: string;
+  }) | null>(null);
+  const threadReplyFocusRequest = replyFocus && replyFocus.channelId === activeChannelId && replyFocus.rootId === effectiveOpenThreadHeadId
+    ? replyFocus : undefined;
+  React.useEffect(() => {
+    if (replyFocus && !threadReplyFocusRequest) setReplyFocus(null);
+  }, [replyFocus, threadReplyFocusRequest]);
+  // preserveOrder: a Results-view Reply keeps the current view and scrolls to the reply like the Timeline.
   const openTimelineReply = React.useCallback((message: TimelineMessage, preserveOrder = false) => {
     if (!requireThreadEditResolution()) return;
-    if (!preserveOrder) view.changeMode("threads");
+    if (flatTimeline && !preserveOrder) view.changeMode("threads");
+    const reveal = flatTimeline || preserveOrder;
     handleCloseAgentSession();
     setChannelManagementOpen(false);
     setProfilePanelPubkey(null);
     const rootId = message.rootId ?? message.parentId ?? message.id;
+    setReplyFocus({ channelId: activeChannelId, rootId, pending: true });
     setOptimisticOpenThreadHeadId(rootId);
     setOpenThreadHeadId(rootId);
     setThreadReplyTargetId(message.id);
-    setThreadScrollTargetId(message.id);
-    setExpandedThreadReplyIds(getThreadRouteTarget(message, timelineMessageById)?.expandedReplyIds ?? new Set());
-  }, [handleCloseAgentSession, requireThreadEditResolution, setChannelManagementOpen, setOpenThreadHeadId, setProfilePanelPubkey, timelineMessageById, view.changeMode]);
+    setThreadScrollTargetId(reveal ? message.id : null);
+    setEditTargetId(null);
+    if (reveal || effectiveOpenThreadHeadId !== rootId)
+      setExpandedThreadReplyIds(getThreadRouteTarget(message, timelineMessageById)?.expandedReplyIds ?? new Set());
+  }, [activeChannelId, effectiveOpenThreadHeadId, flatTimeline, handleCloseAgentSession, requireThreadEditResolution, setChannelManagementOpen, setOpenThreadHeadId, setProfilePanelPubkey, timelineMessageById, view.changeMode]);
   const timelineView = React.useMemo(() => ({ initiator: showResults ? undefined : mainTimelineTargetMessageId && initiator ? { ...initiator, filter: "all" as const } : initiator, mode: view.mode, changeMode: changeChannelView, messagesById: timelineMessageById, loadingReplies: threadRepliesLoading, openReply: openTimelineReply, channelRead }), [initiator, showResults, mainTimelineTargetMessageId, view.mode, changeChannelView, timelineMessageById, threadRepliesLoading, openTimelineReply, channelRead]);
   // Replying in the channel is a deliberate read of what was loaded at that moment.
   const handleSendMessage = React.useCallback<typeof sendChannelMessage>(async (...args) => {
@@ -1110,7 +1124,12 @@ export function ChannelScreen({
                     setThreadScrollTargetId(messageId);
                   }}
                   onOpenThread={handleOpenThreadAndCloseAgentSession}
-                  onSelectThreadReplyTarget={handleSelectThreadReplyTarget}
+                  threadReplyFocusRequest={threadReplyFocusRequest}
+                  onSelectThreadReplyTarget={(message) => {
+                    if (!effectiveOpenThreadHeadId || !requireThreadEditResolution()) return;
+                    handleSelectThreadReplyTarget(message);
+                    setReplyFocus({ channelId: activeChannelId, rootId: effectiveOpenThreadHeadId, pending: true });
+                  }}
                   onSendMessage={handleSendMessage}
                   onSendToChannel={handleSendToChannel}
                   onSendVideoReviewComment={effectiveSendVideoReviewComment}
