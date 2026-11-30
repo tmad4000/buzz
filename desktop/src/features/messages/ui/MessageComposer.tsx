@@ -1096,7 +1096,10 @@ function MessageComposerImpl({
             >
               <EditorContent editor={richText.editor} />
             </div>
-            <div hidden={compact && !destinationControl}>
+            {/* Compact stays compact (11.2); a chosen destination keeps its chip. */}
+            <div
+              hidden={compact && !(destinationControl && routing.destination)}
+            >
               <ComposerDockToolbar
                 addressedAgents={
                   editTarget == null && !composerDisabled ? lockedAgents : []
