@@ -142,72 +142,81 @@ test("Timeline flattens replies chronologically, receives live events, sends top
   // Draft clearing proves admission, not mock publication/readback or rendering.
   let acceptedEventId = "";
   await expect
-    .poll(async () => {
-      acceptedEventId = await page.evaluate(
-        async ({ content, channelId, start }) => {
-          const call = (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).slice(start).find(
-            (entry) => {
-              if (entry.command !== "publish_queued_message") return false;
-              const event = (entry.payload as {
-                event?: { content: string; kind: number; tags: string[][] };
-              }).event;
-              return (
-                event?.kind === 9 &&
-                event.content === content &&
-                event.tags.some((tag) => tag[0] === "h" && tag[1] === channelId)
-              );
-            },
-          );
-          if (!call) return "";
-          const payload = call.payload as {
-            event: { id: string; pubkey: string };
-            expectedSignerPubkey: string;
-          };
-          const published = payload.event;
-          if (
-            !/^[a-f0-9]{64}$/.test(published.id) ||
-            !/^[a-f0-9]{64}$/.test(payload.expectedSignerPubkey) ||
-            published.pubkey !== payload.expectedSignerPubkey
-          ) {
-            return "";
-          }
-          const read = window.__BUZZ_E2E_INVOKE_MOCK_COMMAND__;
-          if (!read) throw new Error("Missing mock event reader");
-          let raw: unknown;
-          try {
-            raw = await read("get_event", { eventId: published.id });
-          } catch (error) {
-            if (String(error).includes(`Event not found: ${published.id}`))
+    .poll(
+      async () => {
+        acceptedEventId = await page.evaluate(
+          async ({ content, channelId, start }) => {
+            const call = (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])
+              .slice(start)
+              .find((entry) => {
+                if (entry.command !== "publish_queued_message") return false;
+                const event = (
+                  entry.payload as {
+                    event?: { content: string; kind: number; tags: string[][] };
+                  }
+                ).event;
+                return (
+                  event?.kind === 9 &&
+                  event.content === content &&
+                  event.tags.some(
+                    (tag) => tag[0] === "h" && tag[1] === channelId,
+                  )
+                );
+              });
+            if (!call) return "";
+            const payload = call.payload as {
+              event: { id: string; pubkey: string };
+              expectedSignerPubkey: string;
+            };
+            const published = payload.event;
+            if (
+              !/^[a-f0-9]{64}$/.test(published.id) ||
+              !/^[a-f0-9]{64}$/.test(payload.expectedSignerPubkey) ||
+              published.pubkey !== payload.expectedSignerPubkey
+            ) {
               return "";
-            throw error;
-          }
-          if (typeof raw !== "string") return "";
-          const recorded = JSON.parse(raw) as {
-            pubkey: string;
-            id: string;
-            content: string;
-            kind: number;
-            tags: string[][];
-          };
-          return recorded.id === published.id &&
-            recorded.pubkey === published.pubkey &&
-            recorded.content === content &&
-            recorded.kind === 9 &&
-            recorded.tags.some((tag) => tag[0] === "h" && tag[1] === channelId)
-            ? recorded.id
-            : "";
-        },
-        {
-          content: "Timeline composer top-level",
-          channelId: GENERAL_ID,
-          start: commandStart,
-        },
-      );
-      return acceptedEventId;
-    }, {
-      message:
-        "Current send must reach exact mock-store event readback before row assertions",
-    })
+            }
+            const read = window.__BUZZ_E2E_INVOKE_MOCK_COMMAND__;
+            if (!read) throw new Error("Missing mock event reader");
+            let raw: unknown;
+            try {
+              raw = await read("get_event", { eventId: published.id });
+            } catch (error) {
+              if (String(error).includes(`Event not found: ${published.id}`))
+                return "";
+              throw error;
+            }
+            if (typeof raw !== "string") return "";
+            const recorded = JSON.parse(raw) as {
+              pubkey: string;
+              id: string;
+              content: string;
+              kind: number;
+              tags: string[][];
+            };
+            return recorded.id === published.id &&
+              recorded.pubkey === published.pubkey &&
+              recorded.content === content &&
+              recorded.kind === 9 &&
+              recorded.tags.some(
+                (tag) => tag[0] === "h" && tag[1] === channelId,
+              )
+              ? recorded.id
+              : "";
+          },
+          {
+            content: "Timeline composer top-level",
+            channelId: GENERAL_ID,
+            start: commandStart,
+          },
+        );
+        return acceptedEventId;
+      },
+      {
+        message:
+          "Current send must reach exact mock-store event readback before row assertions",
+      },
+    )
     .toMatch(/^[a-f0-9]{64}$/);
   await testInfo.attach("timeline-mock-recorded-event", {
     body: JSON.stringify({
@@ -234,7 +243,10 @@ test("Timeline flattens replies chronologically, receives live events, sends top
           ) => Array<
             [
               unknown,
-              Array<{ id: string; content: string; tags: string[][] }> | undefined,
+              (
+                | Array<{ id: string; content: string; tags: string[][] }>
+                | undefined
+              ),
             ]
           >;
         };
@@ -605,7 +617,9 @@ async function seedReadingConversation(page: Page, thread: boolean) {
     const scroller = page.getByTestId("message-timeline");
     // Emission is not proof the deferred virtualized surface has admitted it.
     await expect(
-      scroller.locator(`[data-testid="message-row"][data-message-id="${seeded.timelineTailId}"]`),
+      scroller.locator(
+        `[data-testid="message-row"][data-message-id="${seeded.timelineTailId}"]`,
+      ),
     ).toBeInViewport();
     return scroller;
   }
@@ -628,12 +642,16 @@ async function seedReadingConversation(page: Page, thread: boolean) {
   const panel = page.getByTestId("message-thread-panel");
   await expect(panel).toBeVisible();
   await expect(
-    panel.locator(`[data-testid="message-row"][data-message-id="${seeded.rootId}"]`),
+    panel.locator(
+      `[data-testid="message-row"][data-message-id="${seeded.rootId}"]`,
+    ),
   ).toBeVisible();
   const scroller = page.getByTestId("message-thread-body");
   // The existing bounded panel initially admits 40 replies, not all 65.
   await expect(
-    scroller.locator(`[data-testid="message-row"][data-message-id="${seeded.panelWindowTailId}"]`),
+    scroller.locator(
+      `[data-testid="message-row"][data-message-id="${seeded.panelWindowTailId}"]`,
+    ),
   ).toBeVisible();
   await expect(
     scroller
@@ -846,36 +864,50 @@ for (const thread of [false, true]) {
       // Wait for that exact event before testing the strict Sent UI contract.
       await expect
         .poll(() =>
-          page.evaluate(async ({ content, channelId }) => {
-            const call = (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).find(
-              (entry) => {
-                if (entry.command !== "publish_queued_message") return false;
-                const event = (entry.payload as {
-                  event?: { content: string; kind: number; tags: string[][] };
-                }).event;
-                return (
-                  event?.kind === 9 &&
-                  event.content === content &&
-                  event.tags.some((tag) => tag[0] === "h" && tag[1] === channelId)
-                );
-              },
-            );
-            if (!call) return false;
-            const event = (call.payload as { event: { id: string } }).event;
-            const read = window.__BUZZ_E2E_INVOKE_MOCK_COMMAND__;
-            if (!read) throw new Error("Missing mock event reader");
-            let raw: unknown;
-            try {
-              raw = await read("get_event", { eventId: event.id });
-            } catch (error) {
-              if (String(error).includes(`Event not found: ${event.id}`))
-                return false;
-              throw error;
-            }
-            if (typeof raw !== "string") return false;
-            const accepted = JSON.parse(raw) as { id: string; content: string };
-            return accepted.id === event.id && accepted.content === content;
-          }, { content: message, channelId: GENERAL_ID }),
+          page.evaluate(
+            async ({ content, channelId }) => {
+              const call = (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).find(
+                (entry) => {
+                  if (entry.command !== "publish_queued_message") return false;
+                  const event = (
+                    entry.payload as {
+                      event?: {
+                        content: string;
+                        kind: number;
+                        tags: string[][];
+                      };
+                    }
+                  ).event;
+                  return (
+                    event?.kind === 9 &&
+                    event.content === content &&
+                    event.tags.some(
+                      (tag) => tag[0] === "h" && tag[1] === channelId,
+                    )
+                  );
+                },
+              );
+              if (!call) return false;
+              const event = (call.payload as { event: { id: string } }).event;
+              const read = window.__BUZZ_E2E_INVOKE_MOCK_COMMAND__;
+              if (!read) throw new Error("Missing mock event reader");
+              let raw: unknown;
+              try {
+                raw = await read("get_event", { eventId: event.id });
+              } catch (error) {
+                if (String(error).includes(`Event not found: ${event.id}`))
+                  return false;
+                throw error;
+              }
+              if (typeof raw !== "string") return false;
+              const accepted = JSON.parse(raw) as {
+                id: string;
+                content: string;
+              };
+              return accepted.id === event.id && accepted.content === content;
+            },
+            { content: message, channelId: GENERAL_ID },
+          ),
         )
         .toBe(true);
     }
@@ -973,10 +1005,11 @@ test("a failed Timeline send creates no receipt and leaves the draft and reading
   const surface = page.getByTestId("channel-composer-overlay");
   await scrollReadingDistance(scroller, 1.55);
   const anchor = await currentReadingAnchor(scroller);
-  const publishCountBefore = await page.evaluate(() =>
-    (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-      (call) => call.command === "publish_queued_message",
-    ).length,
+  const publishCountBefore = await page.evaluate(
+    () =>
+      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
+        (call) => call.command === "publish_queued_message",
+      ).length,
   );
   const admission = await failNextReadingAdmission(page);
   try {
@@ -991,10 +1024,11 @@ test("a failed Timeline send creates no receipt and leaves the draft and reading
     await expect(surface.getByTestId("send-scroll-sent")).toHaveCount(0);
     expect(await admission.count()).toBe(1);
     expect(
-      await page.evaluate(() =>
-        (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-          (call) => call.command === "publish_queued_message",
-        ).length,
+      await page.evaluate(
+        () =>
+          (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
+            (call) => call.command === "publish_queued_message",
+          ).length,
       ),
     ).toBe(publishCountBefore);
     await expectReadingAnchor(scroller, anchor);
@@ -1031,9 +1065,25 @@ test("an inline reply waits for ACK and returns through the containing Timeline"
   }, TEST_IDENTITIES.bob.pubkey);
   await wheelToReadingPosition(scroller, "start");
   await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0);
-  await expect(
-    scroller.locator(`[data-testid="message-row"][data-message-id="${root}"]`),
-  ).toBeInViewport();
+  const rootRow = scroller.locator(
+    `[data-testid="message-row"][data-message-id="${root}"]`,
+  );
+  // The channel intro above can leave the root just below the fold (fonts,
+  // header rows). Bring it and its summary up with one real wheel gesture.
+  const belowFold = await rootRow.evaluate((row) => {
+    const view = row
+      .closest("[data-buzz-conversation-scroll]")
+      ?.getBoundingClientRect();
+    return view ? row.getBoundingClientRect().bottom + 80 - view.bottom : 0;
+  });
+  if (belowFold > 0) {
+    await scroller.hover();
+    await page.mouse.wheel(0, belowFold);
+    await expect
+      .poll(() => scroller.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+  }
+  await expect(rootRow).toBeInViewport();
   const summary = scroller.locator(
     `[data-testid="message-thread-summary"][data-thread-head-id="${root}"]`,
   );
