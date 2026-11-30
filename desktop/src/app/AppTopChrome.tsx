@@ -26,7 +26,7 @@ type AppTopChromeProps = {
 // native macOS traffic lights, which ignore the app's Cmd +/- text zoom, so
 // the row must not grow or shrink with the rem scale. Deliberate exception
 // to the rem-first rule.
-const TOP_CHROME_ICON_BUTTON_CLASS =
+export const TOP_CHROME_ICON_BUTTON_CLASS =
   "h-[28px] w-[28px] rounded-[4px] text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 const HISTORY_ICON_BUTTON_CLASS =
   "h-[28px] w-[24px] rounded-[4px] text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg]:size-[16px]";
@@ -169,7 +169,8 @@ export function AppTopChrome({
         className="flex shrink-0 items-center gap-1"
         data-testid="header-version-cluster"
       >
-        <div id="quick-line-trigger-slot" />
+        {/* contents: an empty slot adds no gap to the cluster. */}
+        <div id="quick-line-trigger-slot" className="contents" />
         <AppStamp surface="header" />
         <UpdateIndicator showLabel />
         <UpdateStatusAnnouncement />

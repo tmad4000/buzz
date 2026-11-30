@@ -1,3 +1,4 @@
+import { TOP_CHROME_ICON_BUTTON_CLASS } from "@/app/AppTopChrome";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { MessageSquarePlus } from "lucide-react";
@@ -161,6 +162,10 @@ export function QuickLine(props: Props) {
         variant="ghost"
         size="icon"
         aria-label="QuickLine"
+        // In the top chrome it matches the fixed-size native-adjacent controls.
+        className={
+          props.triggerTarget ? TOP_CHROME_ICON_BUTTON_CLASS : undefined
+        }
         title="QuickLine (Ctrl/⌘ Shift J)"
         data-testid="quick-line-trigger"
       >

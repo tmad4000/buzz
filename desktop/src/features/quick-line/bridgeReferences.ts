@@ -1,12 +1,13 @@
 import type { DestinationReference } from "./delivery";
 import type { Destination } from "./model";
+import { P2_CHANNEL } from "@/features/channel-delivery/model";
 // Public source identities: existing bridge subscription.mjs/listener.py.
 // No name matching, route creation, root session RPC or renderer-supplied recipient.
 // Jacob's ask (C14) names Paseo P2. P2 has the same Jacob+bridge roster as the
 // DM ad66b837 this line first pinned; send time still re-checks the roster.
 export const PASEO_REFERENCE: DestinationReference = {
   destination: "paseo",
-  channelId: "1f13601c-bfde-4c50-a8a0-04ff501e075e",
+  channelId: P2_CHANNEL,
   signerPubkey:
     "3eb6491e9fecd5e2c0221f76b79685a1478b591bf90ea155f5352ebe12672e1f",
   memberPubkeys: [
