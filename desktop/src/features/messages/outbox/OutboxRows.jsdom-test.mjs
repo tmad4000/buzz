@@ -270,9 +270,7 @@ test("delivery-uncertain sends show the card and do not allow editing", async ()
     ]);
     const card = article(container);
     assert.equal(card.dataset.outboxPresentation, "card");
-    assert.ok(
-      card.textContent.includes("Delivery not confirmed · will retry"),
-    );
+    assert.ok(card.textContent.includes("Delivery not confirmed · will retry"));
     const edit = [...card.querySelectorAll("button")].find(
       (button) => button.textContent === "Edit",
     );
@@ -328,9 +326,21 @@ test("several pending sends stack slim in sequence order under a height cap", as
   const { container, render, cleanup } = await mount();
   try {
     await render([
-      record({ id: "b", sequence: 2, message: { ...record().message, content: "Two" } }),
-      record({ id: "a", sequence: 1, message: { ...record().message, content: "One" } }),
-      record({ id: "c", sequence: 3, message: { ...record().message, content: "Three" } }),
+      record({
+        id: "b",
+        sequence: 2,
+        message: { ...record().message, content: "Two" },
+      }),
+      record({
+        id: "a",
+        sequence: 1,
+        message: { ...record().message, content: "One" },
+      }),
+      record({
+        id: "c",
+        sequence: 3,
+        message: { ...record().message, content: "Three" },
+      }),
       record({
         id: "elsewhere",
         sequence: 4,
@@ -416,7 +426,10 @@ test("labels cover every state truthfully", () => {
     outboxRowLabel(record(overrides), offline);
   assert.equal(label({ state: "waiting" }), "Waiting to send…");
   assert.equal(label({ state: "waiting" }, true), "Will send when online");
-  assert.equal(label({ state: "waiting", error: "x" }), "Not sent yet · will retry");
+  assert.equal(
+    label({ state: "waiting", error: "x" }),
+    "Not sent yet · will retry",
+  );
   assert.equal(
     label({ state: "waiting", error: "x", deliveryUncertain: true }),
     "Delivery not confirmed · will retry",
@@ -428,5 +441,8 @@ test("labels cover every state truthfully", () => {
     "Delivery not confirmed",
   );
   assert.equal(label({ state: "editing" }), "Editing · not sent");
-  assert.equal(label({ accepted: true, error: "x" }), "Sent · Agent start pending");
+  assert.equal(
+    label({ accepted: true, error: "x" }),
+    "Sent · Agent start pending",
+  );
 });

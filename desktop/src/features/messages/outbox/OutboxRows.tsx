@@ -61,7 +61,13 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function UploadRing({ percentage, size }: { percentage: number; size: number }) {
+function UploadRing({
+  percentage,
+  size,
+}: {
+  percentage: number;
+  size: number;
+}) {
   return (
     <svg
       width={size}
@@ -135,6 +141,7 @@ function PendingMessage({
 
   // Switching between the line and the card replaces the control the user
   // just activated. Keep their focus on this row instead of the document.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on each presentation switch
   React.useLayoutEffect(() => {
     const article = articleRef.current;
     if (!article || !restoreFocus.current) return;
@@ -164,6 +171,7 @@ function PendingMessage({
     );
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer convenience only; the row's own button is the keyboard path
     <article
       ref={articleRef}
       aria-label="Queued message"
