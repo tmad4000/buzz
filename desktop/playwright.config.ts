@@ -110,6 +110,7 @@ export default defineConfig({
         "**/sidebar-more-unread-overlap.spec.ts",
         "**/sidebar-snapshot.spec.ts",
         "**/home-collapsed-top-chrome.spec.ts",
+        "**/quick-line.spec.ts",
         "**/top-chrome-zoom-clearance.spec.ts",
         "**/thread-unread.spec.ts",
         "**/thread-load-failure.spec.ts",

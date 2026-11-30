@@ -26,8 +26,7 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
   {
     id: "global-quick-line",
     label: "QuickLine",
-    description:
-      "Open QuickLine (outside text editors); Tab switches destination",
+    description: "Open QuickLine to Paseo P2 (outside text editors)",
     keys: "⇧⌘J",
     keysWindows: "Shift+Ctrl+J",
     category: "Navigation",
