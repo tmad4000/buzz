@@ -1,6 +1,6 @@
 // This source also serves as an editable starting point for the coding agent.
-function renderBuzz(rows) {
-  const escape = (value) =>
+globalThis.renderBuzz = function renderBuzz(rows) {
+  const escapeHtml = (value) =>
     String(value).replace(
       /[&<>"']/g,
       (ch) =>
@@ -50,7 +50,7 @@ function renderBuzz(rows) {
       .map(
         ([name, cell]) =>
           "<tr><th>" +
-          escape(name) +
+          escapeHtml(name) +
           "</th>" +
           kinds
             .map(
@@ -60,9 +60,9 @@ function renderBuzz(rows) {
                   .map(
                     (r) =>
                       "<details><summary>" +
-                      escape(r.author || "Message") +
+                      escapeHtml(r.author || "Message") +
                       "</summary><p>" +
-                      escape(r.text) +
+                      escapeHtml(r.text) +
                       "</p></details>",
                   )
                   .join("") +
@@ -74,4 +74,4 @@ function renderBuzz(rows) {
       .join("") +
     "</tbody></table>"
   );
-}
+};

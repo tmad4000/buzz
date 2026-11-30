@@ -165,13 +165,14 @@ function Panel({
     <aside className="mutable-panel" aria-label="Customize Buzz">
       <header>
         <h2>Customize Buzz</h2>
-        <button onClick={close} aria-label="Close Customize Buzz">
+        <button type="button" onClick={close} aria-label="Close Customize Buzz">
           ×
         </button>
       </header>
       <nav aria-label="Customization scope">
         {(["view", "source"] as const).map((m) => (
           <button
+            type="button"
             key={m}
             aria-pressed={m === mode}
             onClick={() => {
@@ -211,7 +212,11 @@ function Panel({
             ? "Codex writes the view. Messages from the open timeline are rendered on this Mac."
             : "Open interactive Codex in your personal Buzz checkout. You can edit, test, build and review changes there."}
         </p>
-        <button className="mutable-primary" disabled={busy || !prompt.trim()}>
+        <button
+          type="submit"
+          className="mutable-primary"
+          disabled={busy || !prompt.trim()}
+        >
           {mode === "view" ? "Create temporary view" : "Open coding session"}
         </button>
       </form>
@@ -250,6 +255,7 @@ function Panel({
               <div className="mutable-actions">
                 {view.id !== sample.id && (
                   <button
+                    type="button"
                     onClick={() =>
                       save(
                         saved
@@ -262,6 +268,7 @@ function Panel({
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => {
                     select();
                     close();
@@ -277,6 +284,7 @@ function Panel({
       ) : (
         <div className="mutable-actions">
           <button
+            type="button"
             onClick={() =>
               void invoke("mutable_source", { prompt: "", action: "preview" })
                 .then(() =>
@@ -290,6 +298,7 @@ function Panel({
             Build personal app
           </button>
           <button
+            type="button"
             onClick={() =>
               void invoke("mutable_source", { prompt: "", action: "patch" })
                 .then(() =>

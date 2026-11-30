@@ -1,5 +1,6 @@
 #!/bin/zsh
 set -eu
+umask 077
 # Values are single-quoted by the native launcher. Remove only this launch file.
 /bin/rm -f -- "$0"
 mkdir -p "$workspace"
@@ -14,6 +15,8 @@ if [[ ! -d source/.git ]]; then
   /usr/bin/git -C "$stage/source" branch personal-base HEAD
   /usr/bin/git -C "$stage/source" switch -c personal
   /bin/mv -n "$stage/source" source
+  rmdir "$stage"
+  trap - EXIT
 fi
 zsystem flock -u "$lock"
 cd source
