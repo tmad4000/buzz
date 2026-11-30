@@ -88,6 +88,7 @@ function MessageComposerImpl({
   channelType = null,
   containerClassName,
   compactWhenEmpty = false,
+  compactHidesDestination = false,
   accessibleLabel,
   layoutMode = "standalone",
   disabled = false,
@@ -949,6 +950,9 @@ function MessageComposerImpl({
     !linkEditor.isCardOpen &&
     !linkEditor.isDialogOpen &&
     !isAutocompleteOpenRef.current;
+  // Inline threads stay compact (11.2) unless a destination is chosen.
+  const offerPicker = routing.destination || !compactHidesDestination;
+  const hideToolbar = compact && !(destinationControl && offerPicker);
   React.useEffect(() => {
     if (accessibleLabel)
       richText.editor?.view.dom.setAttribute("aria-label", accessibleLabel);
@@ -1096,10 +1100,7 @@ function MessageComposerImpl({
             >
               <EditorContent editor={richText.editor} />
             </div>
-            {/* Compact stays compact (11.2); a chosen destination keeps its chip. */}
-            <div
-              hidden={compact && !(destinationControl && routing.destination)}
-            >
+            <div hidden={hideToolbar}>
               <ComposerDockToolbar
                 addressedAgents={
                   editTarget == null && !composerDisabled ? lockedAgents : []

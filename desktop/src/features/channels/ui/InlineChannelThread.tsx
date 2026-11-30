@@ -554,6 +554,7 @@ function InlineThreadContent({
       <MessageComposer
         autoFocus={focusReply}
         compactWhenEmpty
+        compactHidesDestination
         accessibleLabel={`Reply in thread to ${root.author}`}
         channelId={channel.id}
         channelName={channel.name}
