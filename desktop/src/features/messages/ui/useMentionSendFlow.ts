@@ -641,6 +641,7 @@ export function useMentionSendFlow({
                     onQueued: () => {
                       try {
                         clearCommittedComposer();
+                        draft.onAccepted?.();
                         if (
                           draft.sentDraftKey &&
                           draft.sourceOwner.getComposerRevision() ===
@@ -670,6 +671,7 @@ export function useMentionSendFlow({
                 : undefined,
             );
             if (supersededInOutbox) return;
+            if (!durableOutbox) draft.onAccepted?.();
             if (draft.onPublished && published?.id)
               queueMicrotask(() => draft.onPublished?.(published.id));
             // The relay accepted the publish: flush the queued wakes now,
@@ -822,6 +824,7 @@ export function useMentionSendFlow({
   const sendMessageWithMentionFlow = React.useCallback(
     async ({
       onPublished,
+      onAccepted,
       addressedAgentPubkeys = [],
       capturedChannelId,
       capturedThreadContext = null,
@@ -962,6 +965,7 @@ export function useMentionSendFlow({
         }
         const pendingDraft: PendingNonMemberMentionSend = {
           onPublished,
+          onAccepted,
           sourceOwner,
           composerRevision,
           addressedAgentPubkeys: uniqueNormalizedPubkeys(addressedAgentPubkeys),

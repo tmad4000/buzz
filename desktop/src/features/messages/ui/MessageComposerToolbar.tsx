@@ -36,6 +36,7 @@ export const MessageComposerToolbar = React.memo(
     addressedAgents = NO_ADDRESSED_AGENTS,
     autoPinConfirmationTitle,
     composerDisabled,
+    compact = false,
     editor,
     extraActions,
     wrapControls = false,
@@ -69,6 +70,7 @@ export const MessageComposerToolbar = React.memo(
     addressedAgents?: readonly ComposerAddressAgent[];
     autoPinConfirmationTitle?: string | null;
     composerDisabled: boolean;
+    compact?: boolean;
     editor: Editor | null;
     extraActions?: React.ReactNode;
     /** Keep extra thread actions from overlapping tools in narrow reply panes. */
@@ -113,7 +115,12 @@ export const MessageComposerToolbar = React.memo(
           onLinkButton={onLinkButton}
         />
         <div
-          className={`-ml-2 flex min-h-10 flex-1 items-center gap-1 py-1 ${wrapControls ? "min-w-52" : "min-w-0"}`}
+          hidden={compact}
+          className={
+            compact
+              ? "hidden"
+              : `-ml-2 flex min-h-10 flex-1 items-center gap-1 py-1 ${wrapControls ? "min-w-52" : "min-w-0"}`
+          }
         >
           {/*
            * AnimatePresence with mode="popLayout" — exiting elements
@@ -326,9 +333,9 @@ export const MessageComposerToolbar = React.memo(
 
         <div
           className={
-            wrapControls
-              ? "ml-auto flex items-center gap-2"
-              : "flex items-center gap-2"
+            wrapControls || compact
+              ? "ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-2"
+              : "flex max-w-full min-w-0 flex-wrap items-center gap-2"
           }
         >
           {extraActions}

@@ -136,12 +136,17 @@ test("side-panel picker ranks descendants only; opening/Escape do not send; nest
   await composer.getByTestId("send-to-thread").click();
   fs.mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: `${shots}/side-panel-descendants.png` });
+  await expect(
+    page.getByRole("searchbox", { name: "Search threads" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await checkTags(page, "Receipts verification follow-up", ids.deep);
   await expect(box).toBeEmpty();
   await box.fill("Root-level follow-up");
   await composer.getByTestId("send-to-thread").click();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await checkTags(page, "Root-level follow-up", ids.root);
@@ -250,6 +255,48 @@ test("nested durable admission failure keeps the thread draft for an explicit re
     .locator(`[data-thread-destination="${ids.deep}"]`)
     .click();
   await checkTags(page, "Receipts verification retry", ids.deep);
+  await expect(box).toBeEmpty();
+});
+
+test("empty composer searches and picks a destination before typing or publishing", async ({
+  page,
+}) => {
+  await setup(page);
+  const panel = await openPanel(page, ids.root);
+  const composer = editor(panel);
+  const box = composer.getByTestId("message-input");
+  const trigger = composer.getByTestId("send-to-thread");
+  await expect(box).toBeEmpty();
+  await expect(trigger).toBeEnabled();
+  await expect(composer.getByTestId("send-message")).toBeDisabled();
+  const before = (await published(page)).length;
+  await trigger.click();
+  const search = page.getByRole("searchbox", { name: "Search threads" });
+  await expect(search).toBeFocused();
+  await search.fill("no such thread");
+  const menu = page.getByRole("menu", { name: "Thread destinations" });
+  await expect(menu).toContainText("No matching loaded threads");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(search).toBeFocused();
+  await search.fill("receipts verif");
+  await expect(menu.locator("[data-thread-destination]")).toHaveCount(1);
+  await expect(menu).not.toContainText("foreign branch");
+  await search.press("ArrowDown");
+  const result = menu.locator(`[data-thread-destination="${ids.deep}"]`);
+  await expect(result).toBeFocused();
+  await result.press("Enter");
+  await expect(box).toBeFocused();
+  await expect(box).toBeEmpty();
+  const choice = composer.getByTestId("composer-thread-destination");
+  await expect(choice).toContainText("Receipts verification subthread");
+  expect((await published(page)).length).toBe(before);
+  await box.fill("Destination first regression");
+  await expect(composer.getByTestId("send-message")).toBeEnabled();
+  await box.press("Enter");
+  await checkTags(page, "Destination first regression", ids.deep);
+  await expect(choice).toHaveCount(0);
   await expect(box).toBeEmpty();
 });
 
