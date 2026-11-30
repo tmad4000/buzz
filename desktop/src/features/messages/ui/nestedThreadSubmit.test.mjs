@@ -178,3 +178,21 @@ test("unowned, stale-draft and non-descendant callbacks do not prepare or publis
   await stale.submit("deep");
   assert.equal(stale.captured.length, 0);
 });
+test("a picker choice sends there, but never once the picker is hidden for an in-place reply", async () => {
+  const chosen = setup();
+  chosen.scope.routing = { destination: { id: "deep" }, clear: () => {} };
+  chosen.release();
+  await chosen.submit();
+  assert.equal(chosen.captured[0].capturedThreadContext.parentEventId, "deep");
+
+  const replying = setup();
+  replying.scope.routing = { destination: { id: "deep" }, clear: () => {} };
+  replying.scope.threadRoutingEntries = undefined;
+  replying.release();
+  await replying.submit();
+  assert.equal(replying.captured.length, 1);
+  assert.equal(
+    replying.captured[0].capturedThreadContext.parentEventId,
+    "prior-target",
+  );
+});

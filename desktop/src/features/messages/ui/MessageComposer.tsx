@@ -158,6 +158,9 @@ function MessageComposerImpl({
     channelId,
     effectiveDraftKey,
     threadRoutingScope?.headId,
+    // Starting a reply or edit ends the chosen destination.
+    replyTarget?.id,
+    editTarget?.id,
   ]);
   const audienceScope =
     audienceContext && channelId && ownerPubkey
@@ -674,7 +677,12 @@ function MessageComposerImpl({
       ) {
         return;
       }
-      const choice = id === undefined ? routing.destination : null;
+      // A chosen destination only counts while its picker is offered: not
+      // during an in-place reply or an edit, where the picker is hidden.
+      const choice =
+        id === undefined && threadRoutingEntries && !editTargetRef.current
+          ? routing.destination
+          : null;
       const destinationId = choice ? choice.id : id;
       if (
         destinationId !== undefined &&
@@ -922,6 +930,8 @@ function MessageComposerImpl({
   const handlePaperclipClick = React.useCallback(() => {
     if (!voiceNote.hasAttachmentRef.current) void media.handlePaperclip();
   }, [media.handlePaperclip, voiceNote.hasAttachmentRef]);
+  // Presentation never writes or clears a draft. The existing lifecycle remains
+  // authoritative for text, rich content, media and captured send context.
   const compact =
     compactWhenEmpty &&
     !composerDisabled &&
