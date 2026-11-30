@@ -337,3 +337,32 @@ test("pane width persists only what the user chose", async () => {
     configurable: true,
   });
 });
+
+test("a carried-over legacy width is not re-adopted after reset; reset at default clears", async () => {
+  reset();
+  Object.defineProperty(window, "innerWidth", {
+    value: 1600,
+    configurable: true,
+  });
+  sessionStorage.setItem("buzz.desktop.thread-panel-width", "520");
+  let state;
+  function Harness() {
+    state = useThreadPanelWidth();
+    return null;
+  }
+  const first = createRoot(document.createElement("div"));
+  await act(async () => first.render(React.createElement(Harness)));
+  assert.equal(state.widthPx, 520);
+  assert.equal(sessionStorage.getItem("buzz.desktop.thread-panel-width"), null);
+  await act(async () => state.onResetWidth());
+  await act(async () => first.unmount());
+  const second = createRoot(document.createElement("div"));
+  await act(async () => second.render(React.createElement(Harness)));
+  assert.notEqual(state.widthPx, 520);
+  assert.equal(localStorage.getItem("buzz.desktop.thread-panel-width"), null);
+  // Reset while already at the default still clears a stale stored value.
+  localStorage.setItem("buzz.desktop.thread-panel-width", "800");
+  await act(async () => state.onResetWidth());
+  assert.equal(localStorage.getItem("buzz.desktop.thread-panel-width"), null);
+  await act(async () => second.unmount());
+});

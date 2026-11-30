@@ -65,6 +65,10 @@ export function useLaunchSpotRestore({
   };
   const router = useRouter();
   const pendingRef = React.useRef<SpotRoute | null>(null);
+  // After a later activation (community switch, identity change) the landing
+  // route can be carried over from the outgoing account; it is only saved
+  // once the user navigates away from it.
+  const carriedRouteRef = React.useRef<SpotRoute | null>(null);
   const routeRef = React.useRef(route);
   routeRef.current = route;
   const availableRef = React.useRef(isChannelAvailable);
@@ -90,6 +94,7 @@ export function useLaunchSpotRestore({
     const isBootScope = !firstScopeHandled;
     firstScopeHandled = true;
     const current = routeRef.current;
+    carriedRouteRef.current = isBootScope ? null : current;
     const decision = decideSpotRestore({
       explicitNavigation: isBootScope && explicitNavigationSinceBoot,
       isChannelAvailable: availableRef.current,
@@ -141,6 +146,17 @@ export function useLaunchSpotRestore({
         return;
       }
       pendingRef.current = null;
+    }
+    const carried = carriedRouteRef.current;
+    if (carried) {
+      if (
+        carried.view === route.view &&
+        carried.channelId === route.channelId &&
+        carried.threadId === route.threadId
+      ) {
+        return;
+      }
+      carriedRouteRef.current = null;
     }
     if (isSpotFrozen(communityId, pubkey, route.view)) return;
     const destination = spotForRoute(route);

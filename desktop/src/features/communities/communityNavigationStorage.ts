@@ -157,15 +157,11 @@ export function loadCommunitySpot(
   pubkey: string,
   storage: Storage = localStorage,
 ): CommunityDestination | null {
-  const destinations = loadCommunityDestinations(storage);
-  const scoped = destinations[spotKey(communityId, pubkey)];
-  if (scoped) return scoped;
-  const legacy = destinations[communityId];
-  if (!legacy) return null;
-  // A pre-split legacy entry tagged with another account is never adopted.
-  return legacy.pubkey === undefined || legacy.pubkey === pubkey.toLowerCase()
-    ? legacy
-    : null;
+  // Only the account's own spot is restored. The legacy per-community entry
+  // belongs to the community-switch path and must never restore on cold boot.
+  return (
+    loadCommunityDestinations(storage)[spotKey(communityId, pubkey)] ?? null
+  );
 }
 
 // ── Reading anchors ─────────────────────────────────────────────────────────

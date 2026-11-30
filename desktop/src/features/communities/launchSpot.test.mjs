@@ -70,27 +70,22 @@ test("spot round-trips channel and open thread per account", () => {
   assert.equal(loadCommunityDestination("alpha", storage), null);
 });
 
-test("another account never inherits a pubkey-tagged legacy spot", () => {
+test("a legacy per-community destination is never restored as an account spot", () => {
   const storage = createMemoryStorage({
     "buzz-community-destinations": JSON.stringify({
       alpha: { kind: "channel", channelId: "secret", pubkey: ALICE },
     }),
   });
   assert.equal(loadCommunitySpot("alpha", BOB, storage), null);
-  assert.equal(loadCommunitySpot("alpha", ALICE, storage)?.channelId, "secret");
-});
-
-test("an untagged pre-11.4 destination is adopted by the account", () => {
-  const storage = createMemoryStorage();
+  assert.equal(loadCommunitySpot("alpha", ALICE, storage), null);
+  // The community-switch path keeps owning it.
   saveCommunityDestination(
-    "alpha",
+    "beta",
     { kind: "channel", channelId: "general" },
     storage,
   );
-  assert.equal(
-    loadCommunitySpot("alpha", ALICE, storage)?.channelId,
-    "general",
-  );
+  assert.equal(loadCommunitySpot("beta", ALICE, storage), null);
+  assert.equal(loadCommunityDestination("beta", storage)?.channelId, "general");
 });
 
 test("community isolation: another community has its own spot", () => {
