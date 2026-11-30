@@ -350,16 +350,19 @@ test("several pending sends stack slim in sequence order under a height cap", as
     const section = container.querySelector("section");
     assert.match(section.className, /max-h-\[5\.25rem\]/);
     assert.match(section.className, /overflow-y-auto/);
-    assert.match(
-      section.className,
-      /has-\[\[data-outbox-presentation=card\]\]:max-h-64/,
-    );
     const ids = [...container.querySelectorAll("article")].map(
       (node) => node.dataset.outboxId,
     );
     assert.deepEqual(ids, ["a", "b", "c"]);
     for (const node of container.querySelectorAll("article"))
       assert.equal(node.dataset.outboxPresentation, "slim");
+    // Opening one line gives the stack room for the card.
+    await act(() => container.querySelector("article button").click());
+    assert.match(container.querySelector("section").className, /max-h-64/);
+    assert.equal(
+      container.querySelector("article").dataset.outboxPresentation,
+      "card",
+    );
   } finally {
     await cleanup();
   }

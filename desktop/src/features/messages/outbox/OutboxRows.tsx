@@ -107,14 +107,18 @@ function UploadRing({
 function PendingMessage({
   row,
   leaving = false,
+  expanded = false,
+  setExpanded = () => {},
 }: {
   row: OutboxRecord;
   leaving?: boolean;
+  /** Owned by the list so it can size itself for an open card. */
+  expanded?: boolean;
+  setExpanded?: (open: boolean) => void;
 }) {
   const offline = useDeviceOffline();
   const [editing, setEditing] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [expanded, setExpanded] = React.useState(false);
   const articleRef = React.useRef<HTMLElement>(null);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   // Set only by the user's own actions on this row; never by a later
@@ -328,6 +332,16 @@ export function OutboxRows({
       row.message.rootEventId === (rootId ?? null) &&
       outboxRowPresentation(row) !== "hidden",
   );
+  // Which rows the user opened; a row that leaves forgets it.
+  const [opened, setOpened] = React.useState<ReadonlySet<string>>(new Set());
+  const setOpen = (id: string, open: boolean) =>
+    setOpened((current) => {
+      if (current.has(id) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const shownKey = shown.map((row) => row.id).join(" ");
   const scope = `${channelId ?? ""} ${rootId ?? ""}`;
 
@@ -359,6 +373,8 @@ export function OutboxRows({
       ];
     }
     setTrack({ key: shownKey, scope, leaving });
+    if ([...opened].some((id) => !present.has(id)))
+      setOpened(new Set([...opened].filter((id) => present.has(id))));
   }
   React.useLayoutEffect(() => {
     latest.current = shown;
@@ -388,10 +404,13 @@ export function OutboxRows({
       .map((row) => ({ row, exiting: true })),
   ].sort((a, b) => a.row.sequence - b.row.sequence);
   if (items.length === 0) return null;
+  const anyCard = shown.some(
+    (row) => opened.has(row.id) || outboxRowPresentation(row) === "card",
+  );
   return (
     <section
       // About three slim lines; any open card (forced or clicked) gets room.
-      className="flex max-h-[5.25rem] flex-col overflow-y-auto has-[[data-outbox-presentation=card]]:max-h-64"
+      className={`flex flex-col overflow-y-auto ${anyCard ? "max-h-64" : "max-h-[5.25rem]"}`}
       aria-label="Messages waiting to send"
     >
       {items.map(({ row, exiting }) => {
@@ -403,7 +422,12 @@ export function OutboxRows({
           >
             <div className="min-h-0 overflow-hidden">
               <div className="pb-1.5">
-                <PendingMessage row={row} leaving={exiting} />
+                <PendingMessage
+                  row={row}
+                  leaving={exiting}
+                  expanded={opened.has(row.id)}
+                  setExpanded={(open) => setOpen(row.id, open)}
+                />
               </div>
             </div>
           </div>
