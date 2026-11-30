@@ -23,9 +23,11 @@ import {
 } from "@/features/messages/lib/threadExpansionStorage";
 import { needsParentQuote } from "@/features/messages/lib/threadParentQuote";
 import { completeThreadAncestors } from "@/features/messages/lib/unreadSidebar";
-import { THREAD_NARROW_LEVEL_CAP } from "@/features/messages/lib/threadTreeLayout";
 import { useThreadForkLayout } from "@/features/messages/ui/useThreadForkLayout";
-import { THREAD_REPLY_ROW_MARGIN_INLINE_REM } from "@/features/messages/lib/threadTreeLayout";
+import {
+  THREAD_NARROW_LEVEL_CAP,
+  THREAD_REPLY_ROW_MARGIN_INLINE_REM,
+} from "@/features/messages/lib/threadTreeLayout";
 import type { TimelineMessage } from "@/features/messages/types";
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
 import type { MessageComposerProps } from "@/features/messages/ui/MessageComposer.types";

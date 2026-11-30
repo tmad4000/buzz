@@ -58,7 +58,8 @@ test("threadReplyLength formats rem values for inline styles", () => {
   assert.equal(threadReplyLength(-0.125), "-0.125rem");
 });
 
-// The same six vectors are asserted by mobile/test/.../thread_fork_layout_test.dart.
+// The phone port (thread_fork_layout_test.dart, iPhone build 6 line) asserts the
+// same six vectors; keep the two in step.
 const thread = (...edges) =>
   edges.map(([id, parentId], index) => ({
     id,
