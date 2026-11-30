@@ -350,6 +350,10 @@ test("several pending sends stack slim in sequence order under a height cap", as
     const section = container.querySelector("section");
     assert.match(section.className, /max-h-\[5\.25rem\]/);
     assert.match(section.className, /overflow-y-auto/);
+    assert.match(
+      section.className,
+      /has-\[\[data-outbox-presentation=card\]\]:max-h-64/,
+    );
     const ids = [...container.querySelectorAll("article")].map(
       (node) => node.dataset.outboxId,
     );

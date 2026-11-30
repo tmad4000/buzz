@@ -388,10 +388,10 @@ export function OutboxRows({
       .map((row) => ({ row, exiting: true })),
   ].sort((a, b) => a.row.sequence - b.row.sequence);
   if (items.length === 0) return null;
-  const anyCard = shown.some((row) => outboxRowPresentation(row) === "card");
   return (
     <section
-      className={`flex flex-col overflow-y-auto ${anyCard ? "max-h-64" : "max-h-[5.25rem]"}`}
+      // About three slim lines; any open card (forced or clicked) gets room.
+      className="flex max-h-[5.25rem] flex-col overflow-y-auto has-[[data-outbox-presentation=card]]:max-h-64"
       aria-label="Messages waiting to send"
     >
       {items.map(({ row, exiting }) => {
