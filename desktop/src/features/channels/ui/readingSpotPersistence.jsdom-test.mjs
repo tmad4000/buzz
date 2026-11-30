@@ -267,3 +267,73 @@ test("a late arm still restores, and landing scrolls before it are not saved", a
   assert.equal(restores[0][1].id, "m2");
   await view.unmount();
 });
+
+test("an anchor that could not be applied survives the landing until the reader reads", async () => {
+  reset();
+  saveCommunityReadingAnchor("alpha", ALICE, "general", {
+    id: "not-loaded",
+    offset: 4,
+    createdAt: null,
+    neighbors: [],
+  });
+  armSpotAnchor("alpha", ALICE, "general");
+  const { calls, container, timeline } = fakeTimeline({ floor: true });
+  const view = await mount({
+    channelId: "general",
+    isLoading: false,
+    messages,
+    timeline,
+  });
+  assert.equal(calls.filter((call) => call[0] === "restore").length, 0);
+  // The normal landing at the floor, then a hide: the saved anchor is kept.
+  await act(async () => {
+    container.dispatchEvent(new Event("scroll"));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  assert.equal(
+    loadCommunityReadingAnchor("alpha", ALICE, "general")?.id,
+    "not-loaded",
+  );
+  // Once the reader acts, the real position is saved again.
+  await act(async () => {
+    document.dispatchEvent(new Event("wheel"));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  assert.equal(loadCommunityReadingAnchor("alpha", ALICE, "general"), null);
+  await view.unmount();
+});
+
+test("pane width persists only what the user chose", async () => {
+  reset();
+  let state;
+  function Harness() {
+    state = useThreadPanelWidth();
+    return null;
+  }
+  // Never resized: mounting writes nothing.
+  Object.defineProperty(window, "innerWidth", {
+    value: 1600,
+    configurable: true,
+  });
+  const first = createRoot(document.createElement("div"));
+  await act(async () => first.render(React.createElement(Harness)));
+  assert.equal(localStorage.getItem("buzz.desktop.thread-panel-width"), null);
+  await act(async () => first.unmount());
+
+  // A stored wide preference survives a launch in a narrow window.
+  localStorage.setItem("buzz.desktop.thread-panel-width", "900");
+  Object.defineProperty(window, "innerWidth", {
+    value: 700,
+    configurable: true,
+  });
+  const narrow = createRoot(document.createElement("div"));
+  await act(async () => narrow.render(React.createElement(Harness)));
+  assert.ok(state.widthPx < 900);
+  assert.equal(localStorage.getItem("buzz.desktop.thread-panel-width"), "900");
+  await act(async () => narrow.unmount());
+  Object.defineProperty(window, "innerWidth", {
+    value: 1600,
+    configurable: true,
+  });
+});

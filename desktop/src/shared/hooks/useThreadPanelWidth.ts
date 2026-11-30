@@ -43,10 +43,16 @@ function getInitialThreadPanelWidth({
   }
 
   try {
-    // Survives relaunch/update; the pre-11.4 per-session value is adopted once.
-    const raw =
-      window.localStorage.getItem(sessionKey) ??
-      window.sessionStorage.getItem(sessionKey);
+    // Survives relaunch/update. The pre-11.5 per-session value is the user's
+    // own earlier choice: carry it over once, unclamped.
+    let raw = window.localStorage.getItem(sessionKey);
+    if (raw === null) {
+      const legacy = window.sessionStorage.getItem(sessionKey);
+      if (legacy !== null) {
+        window.localStorage.setItem(sessionKey, legacy);
+        raw = legacy;
+      }
+    }
     if (!raw) {
       return defaultWidthPx;
     }
@@ -78,20 +84,28 @@ export function useThreadPanelWidth(
     getInitialThreadPanelWidth({ defaultWidthPx, minWidthPx, sessionKey }),
   );
   const [isResizing, setIsResizing] = React.useState(false);
+  // Only a width the user chose is persisted. A viewport clamp or the default
+  // at mount must never overwrite (or freeze in) a stored preference.
+  const userChoseWidthRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (typeof window === "undefined") {
+    if (typeof window === "undefined" || !userChoseWidthRef.current) {
       return;
     }
 
     // Persist only settled widths, not every pointer-move frame of a drag.
     if (isResizing) return;
+    userChoseWidthRef.current = false;
     try {
-      window.localStorage.setItem(sessionKey, String(widthPx));
+      if (widthPx === defaultWidthPx) {
+        window.localStorage.removeItem(sessionKey);
+      } else {
+        window.localStorage.setItem(sessionKey, String(widthPx));
+      }
     } catch {
       // Ignore storage failures and keep in-memory width for this session.
     }
-  }, [isResizing, sessionKey, widthPx]);
+  }, [defaultWidthPx, isResizing, sessionKey, widthPx]);
 
   const onResizeStart = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -115,6 +129,7 @@ export function useThreadPanelWidth(
             startWidth + deltaX,
           ),
         );
+        userChoseWidthRef.current = true;
         setWidthPx(nextWidth);
       };
 
@@ -135,6 +150,7 @@ export function useThreadPanelWidth(
   );
 
   const onResetWidth = React.useCallback(() => {
+    userChoseWidthRef.current = true;
     setWidthPx(defaultWidthPx);
   }, [defaultWidthPx]);
 

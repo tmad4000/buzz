@@ -58,6 +58,9 @@ export function useReadingSpotPersistence({
   messagesRef.current = messages;
   const restoringUntilRef = React.useRef(0);
   const endGuardRef = React.useRef<(() => void) | null>(null);
+  // A saved anchor that could not be applied (not loaded, no handle) is kept
+  // until the reader actually reads; the normal landing must not overwrite it.
+  const keepSavedUntilReaderRef = React.useRef(false);
   const ready = channelId !== null && !isLoading && messages.length > 0;
   const armedVersion = React.useSyncExternalStore(
     subscribeSpotAnchor,
@@ -76,7 +79,11 @@ export function useReadingSpotPersistence({
       channelId,
     );
     const handle = timeline.current;
-    if (!saved || !handle) return;
+    if (!saved) return;
+    if (!handle) {
+      keepSavedUntilReaderRef.current = true;
+      return;
+    }
     const [id, ...neighbors] = readingAnchorCandidates(
       saved,
       messagesRef.current,
@@ -85,8 +92,12 @@ export function useReadingSpotPersistence({
     const target = [id, ...neighbors].find(
       (candidate) => candidate && loaded.has(candidate),
     );
-    // Not loaded at all: keep the normal landing (never a pixel guess).
-    if (!target) return;
+    // Not loaded at all: keep the normal landing (never a pixel guess) and
+    // the saved anchor for the next launch.
+    if (!target) {
+      keepSavedUntilReaderRef.current = true;
+      return;
+    }
     // A neighbour/nearest fallback lands at the viewport top.
     const offset = target === saved.id ? saved.offset : 0;
     /** Where the target row sits relative to its saved offset, if rendered. */
@@ -155,6 +166,7 @@ export function useReadingSpotPersistence({
     () => () => {
       endGuardRef.current?.();
       endGuardRef.current = null;
+      keepSavedUntilReaderRef.current = false;
     },
     [channelId],
   );
@@ -176,6 +188,7 @@ export function useReadingSpotPersistence({
         !scope ||
         !handle ||
         !container?.isConnected ||
+        keepSavedUntilReaderRef.current ||
         isSpotAnchorPending(channelId) ||
         Date.now() < restoringUntilRef.current
       ) {
@@ -198,6 +211,12 @@ export function useReadingSpotPersistence({
     const flushIfHidden = () => {
       if (document.visibilityState === "hidden") save();
     };
+    const onReaderInput = () => {
+      keepSavedUntilReaderRef.current = false;
+    };
+    for (const type of READER_INPUT_EVENTS) {
+      document.addEventListener(type, onReaderInput, true);
+    }
     // Scroll does not bubble; the capture phase sees every element's scroll.
     document.addEventListener("scroll", schedule, {
       capture: true,
@@ -207,8 +226,12 @@ export function useReadingSpotPersistence({
     window.addEventListener("beforeunload", save);
     document.addEventListener("visibilitychange", flushIfHidden);
     return () => {
-      // Leaving the channel is also a save point.
-      if (timer) save();
+      // By cleanup the DOM may already show the next channel: drop a pending
+      // save rather than record its rows under this channel id.
+      if (timer) clearTimeout(timer);
+      for (const type of READER_INPUT_EVENTS) {
+        document.removeEventListener(type, onReaderInput, true);
+      }
       document.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("pagehide", save);
       window.removeEventListener("beforeunload", save);
