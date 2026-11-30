@@ -200,3 +200,56 @@ test("uncertain destination stays captured when the chip changes before checking
     await fixture.close();
   }
 });
+test("a single offered destination hides switching and ignores a saved other choice", async () => {
+  const { preferenceKey } = await import("./model.ts");
+  const sent = [];
+  localStorage.clear();
+  localStorage.setItem(preferenceKey(community, signer), "feedback");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const props = {
+    ...base,
+    offered: ["paseo"],
+    send: async (destination) => {
+      sent.push(destination);
+      return { id: signer };
+    },
+  };
+  await act(async () => root.render(React.createElement(QuickLine, props)));
+  await act(async () =>
+    host.querySelector('[data-testid="quick-line-trigger"]').click(),
+  );
+  try {
+    const input = document.querySelector(
+      'textarea[aria-label="QuickLine message"]',
+    );
+    assert.equal(
+      document.querySelector('[aria-label$="Switch destination"]'),
+      null,
+    );
+    assert.equal(
+      document.querySelector('[data-testid="quick-line-destination"]')
+        .textContent,
+      "Paseo P2",
+    );
+    assert.doesNotMatch(submit().textContent, /Tab switches destination/);
+    const tab = new window.KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => input.dispatchEvent(tab));
+    assert.equal(tab.defaultPrevented, false);
+    await type(input, "hello P2");
+    await act(async () =>
+      submit().dispatchEvent(
+        new window.Event("submit", { bubbles: true, cancelable: true }),
+      ),
+    );
+    assert.deepEqual(sent, ["paseo"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

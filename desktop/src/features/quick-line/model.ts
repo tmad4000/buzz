@@ -8,7 +8,10 @@ export type QuickContext = {
   messageId?: string;
   selectedText?: string;
 };
-export const DESTINATION_LABELS = { paseo: "Paseo", feedback: "Buzz feedback" };
+export const DESTINATION_LABELS = {
+  paseo: "Paseo P2",
+  feedback: "Buzz feedback",
+};
 const HEX = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const nextDestination = (value: Destination): Destination =>

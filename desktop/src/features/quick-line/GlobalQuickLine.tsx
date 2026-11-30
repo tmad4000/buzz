@@ -16,6 +16,7 @@ import {
   FEEDBACK_REFERENCE,
   FEEDBACK_ROUTING_CANDIDATE,
   PASEO_REFERENCE,
+  QUICK_LINE_OFFERED,
   BRIDGE_RELAY_HTTP,
   BRIDGE_RELAY_WS,
 } from "./bridgeReferences";
@@ -111,6 +112,7 @@ export function GlobalQuickLine() {
       !readyIdentity ||
       !target ||
       !reference ||
+      !QUICK_LINE_OFFERED.includes(destination) ||
       !isCurrentVisit()
     )
       throw new Error("Destination unavailable.");
@@ -189,9 +191,14 @@ export function GlobalQuickLine() {
         },
         feedback: {
           channelId: FEEDBACK_ROUTING_CANDIDATE.channelId,
-          available: Boolean(targets.feedback && readyScope),
+          available: Boolean(
+            QUICK_LINE_OFFERED.includes("feedback") &&
+              targets.feedback &&
+              readyScope,
+          ),
         },
       }}
+      offered={QUICK_LINE_OFFERED}
       captureContext={captureContext}
       mayShareSource={(destination, context) =>
         context.communityId === activeCommunity?.id &&

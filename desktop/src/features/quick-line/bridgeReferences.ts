@@ -1,9 +1,12 @@
 import type { DestinationReference } from "./delivery";
+import type { Destination } from "./model";
 // Public source identities: existing bridge subscription.mjs/listener.py.
 // No name matching, route creation, root session RPC or renderer-supplied recipient.
+// Jacob's ask (C14) names Paseo P2. P2 has the same Jacob+bridge roster as the
+// DM ad66b837 this line first pinned; send time still re-checks the roster.
 export const PASEO_REFERENCE: DestinationReference = {
   destination: "paseo",
-  channelId: "ad66b837-7232-4fa0-b41f-cbc49d415b0b",
+  channelId: "1f13601c-bfde-4c50-a8a0-04ff501e075e",
   signerPubkey:
     "3eb6491e9fecd5e2c0221f76b79685a1478b591bf90ea155f5352ebe12672e1f",
   memberPubkeys: [
@@ -21,6 +24,9 @@ export const FEEDBACK_ROUTING_CANDIDATE = {
   sourceSHA256:
     "f5e49eda3304843a93f8a2841d63a2a55298962cc502619516dcc4f5b53ddefb",
 } as const;
+// Feedback's signer/audience binding is still open, so the host offers only
+// Paseo P2 for now. Add "feedback" here once that binding is settled.
+export const QUICK_LINE_OFFERED: readonly Destination[] = ["paseo"];
 export const FEEDBACK_REFERENCE: DestinationReference = {
   ...PASEO_REFERENCE,
   destination: "feedback",

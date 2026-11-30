@@ -27,6 +27,8 @@ type Props = {
   communityId: string;
   viewer: string;
   destinations: Record<Destination, { channelId: string; available: boolean }>;
+  /** Destinations the user may pick; defaults to all. One hides the switch. */
+  offered?: readonly Destination[];
   captureContext: () => QuickContext;
   mayShareSource: (destination: Destination, context: QuickContext) => boolean;
   send: (
@@ -35,6 +37,7 @@ type Props = {
   ) => Promise<{ id: string }>;
   openThread: (channelId: string, eventId?: string) => Promise<boolean>;
 };
+const ALL_DESTINATIONS: readonly Destination[] = ["paseo", "feedback"];
 function storage() {
   try {
     return window.localStorage;
@@ -44,9 +47,12 @@ function storage() {
 }
 export function QuickLine(props: Props) {
   const key = preferenceKey(props.communityId, props.viewer);
-  const [destination, setDestination] = React.useState(() =>
-    readDestination(storage(), key),
-  );
+  const offered = props.offered ?? ALL_DESTINATIONS;
+  const switchable = offered.length > 1;
+  const [destination, setDestination] = React.useState(() => {
+    const saved = readDestination(storage(), key);
+    return offered.includes(saved) ? saved : offered[0];
+  });
   const [open, setOpen] = React.useState(false);
   const [text, setText] = React.useState("");
   const [context, setContext] = React.useState<QuickContext | null>(null);
@@ -70,7 +76,7 @@ export function QuickLine(props: Props) {
     };
   }, []);
   const changeDestination = (next: Destination) => {
-    if (inFlight.current) return;
+    if (inFlight.current || !offered.includes(next)) return;
     setDestination(next);
     rememberDestination(storage(), key, next);
   };
@@ -192,15 +198,24 @@ export function QuickLine(props: Props) {
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <span className="text-sm font-medium">QuickLine</span>
-            <button
-              type="button"
-              disabled={pending}
-              aria-label={`Destination: ${DESTINATION_LABELS[destination]}. Switch destination`}
-              className="rounded-full border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary"
-              onClick={() => changeDestination(nextDestination(destination))}
-            >
-              {DESTINATION_LABELS[destination]} ▾
-            </button>
+            {switchable ? (
+              <button
+                type="button"
+                disabled={pending}
+                aria-label={`Destination: ${DESTINATION_LABELS[destination]}. Switch destination`}
+                className="rounded-full border px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() => changeDestination(nextDestination(destination))}
+              >
+                {DESTINATION_LABELS[destination]} ▾
+              </button>
+            ) : (
+              <span
+                data-testid="quick-line-destination"
+                className="rounded-full border px-2 py-1 text-xs text-muted-foreground"
+              >
+                {DESTINATION_LABELS[destination]}
+              </span>
+            )}
           </div>
           <textarea
             ref={input}
@@ -215,6 +230,7 @@ export function QuickLine(props: Props) {
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.repeat) return;
               if (
+                switchable &&
                 event.key === "Tab" &&
                 !event.shiftKey &&
                 !event.altKey &&
@@ -250,9 +266,11 @@ export function QuickLine(props: Props) {
               />
               Include context
             </label>
-            <span className="text-xs text-muted-foreground">
-              Tab switches destination
-            </span>
+            {switchable ? (
+              <span className="text-xs text-muted-foreground">
+                Tab switches destination
+              </span>
+            ) : null}
           </div>
           {include[destination] && context ? (
             <details className="mt-2 text-xs">
@@ -305,7 +323,7 @@ export function QuickLine(props: Props) {
               size="sm"
               disabled={
                 pending ||
-                unconfirmed ||
+                unconfirmed !== null ||
                 !text.trim() ||
                 !props.destinations[destination].available
               }
