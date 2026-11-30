@@ -107,6 +107,25 @@ test("fork vector 3: two conversations under one message indent once", () => {
   );
 });
 
+test("a late reply that makes a second conversation indents both, once", () => {
+  const before = [
+    ["m", "root"],
+    ["a", "m"],
+    ["b", "m"],
+    ["a1", "a"],
+  ];
+  // One conversation under m: nothing indents, b is an acknowledgement.
+  assert.deepEqual(levels(before), { m: 0, a: 0, b: 0, a1: 0 });
+  // b gains its own reply: m is now a fork, and both branches move one step.
+  assert.deepEqual(levels([...before, ["b1", "b"]]), {
+    m: 0,
+    a: 1,
+    b: 1,
+    a1: 1,
+    b1: 1,
+  });
+});
+
 test("fork vector 4: the real five-hop shape needs one step", () => {
   const result = levels([
     ["A", "root"],

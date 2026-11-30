@@ -123,6 +123,10 @@ export type ThreadForkPlacement = {
  * themselves have replies. Replies to the head are level 0: the head never
  * counts as a fork. Replies whose ancestry is not loaded stay in the base
  * column. Depends only on parent references, never on what is expanded.
+ *
+ * By design a message becomes a fork when a second of its replies gets its own
+ * reply, so that late reply moves the earlier conversation under the message
+ * one step right (the same rule as the phone port). Rows are never re-parented.
  */
 export function threadForkLayout(
   replies: Iterable<ForkReply>,
