@@ -67,7 +67,7 @@ import { useFetchOlderMessages } from "@/features/messages/useFetchOlderMessages
 import { useIndependentThreadPanel } from "@/features/messages/useIndependentThreadPanel";
 import { useThreadReplies } from "@/features/messages/useThreadReplies";
 import { useChannelTyping } from "@/features/messages/useChannelTyping";
-import type { ReplyFocusRequest } from "@/features/messages/lib/useReplyComposerFocus";
+import { useScopedReplyFocus } from "@/features/messages/lib/useReplyComposerFocus";
 import type { TimelineMessage } from "@/features/messages/types";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
 import { useRelaySelfQuery } from "@/features/moderation/hooks";
@@ -896,14 +896,7 @@ export function ChannelScreen({
     if (mode === "timeline") handleCloseThread();
     view.changeMode(mode);
   }, [handleCloseThread, requireThreadEditResolution, view.changeMode]);
-  const [replyFocus, setReplyFocus] = React.useState<(ReplyFocusRequest & {
-    channelId: string | null; rootId: string;
-  }) | null>(null);
-  const threadReplyFocusRequest = replyFocus && replyFocus.channelId === activeChannelId && replyFocus.rootId === effectiveOpenThreadHeadId
-    ? replyFocus : undefined;
-  React.useEffect(() => {
-    if (replyFocus && !threadReplyFocusRequest) setReplyFocus(null);
-  }, [replyFocus, threadReplyFocusRequest]);
+  const [threadReplyFocusRequest, setReplyFocus] = useScopedReplyFocus(activeChannelId, effectiveOpenThreadHeadId);
   // preserveOrder: a Results-view Reply keeps the current view and scrolls to the reply like the Timeline.
   const openTimelineReply = React.useCallback((message: TimelineMessage, preserveOrder = false) => {
     if (!requireThreadEditResolution()) return;

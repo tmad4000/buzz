@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 /** One explicit Reply activation, shared with the destination until consumed. */
 export type ReplyFocusRequest = { pending: boolean };
@@ -51,4 +51,25 @@ export function useReplyComposerFocus(
     });
     return () => cancelAnimationFrame(frame);
   }, [editor, enabled, canFocusConversation, request]);
+}
+
+type ScopedReplyFocus = ReplyFocusRequest & {
+  channelId: string | null;
+  rootId: string;
+};
+
+/** A Reply focus request that only applies while its channel/root is open. */
+export function useScopedReplyFocus(
+  channelId: string | null,
+  openRootId: string | null | undefined,
+) {
+  const [focus, setFocus] = useState<ScopedReplyFocus | null>(null);
+  const request =
+    focus && focus.channelId === channelId && focus.rootId === openRootId
+      ? focus
+      : undefined;
+  useEffect(() => {
+    if (focus && !request) setFocus(null);
+  }, [focus, request]);
+  return [request, setFocus] as const;
 }
