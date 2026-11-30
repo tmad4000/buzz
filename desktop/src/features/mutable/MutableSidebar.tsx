@@ -1,8 +1,21 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import {
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { router } from "@/app/router";
 import { appBuild } from "@/shared/lib/appBuild";
 import decisions from "./decisions.js?raw";
+import { OPEN_CUSTOMIZE_BUZZ } from "./events";
+import {
+  type Screenshot,
+  ScreenshotPicker,
+  readScreenshot,
+} from "./ScreenshotPicker";
 import { readViews, viewDocument, visibleRows, type View } from "./view";
 import "./mutable.css";
 
@@ -17,39 +30,65 @@ const route = () => window.location.hash || "/";
 export function MutableSidebar({ owner }: { owner: string }) {
   const chat = useSyncExternalStore(subscribe, route);
   const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        className="mutable-tab"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        Customize Buzz
-      </button>
-      {open && (
-        <Panel
-          key={owner + chat}
-          owner={owner}
-          chat={chat}
-          close={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const show = (trigger: unknown) => {
+      const focus =
+        trigger instanceof HTMLElement ? trigger : document.activeElement;
+      if (focus instanceof HTMLElement && !focus.closest(".mutable-panel")) {
+        previousFocus.current = focus;
+      }
+      setOpen(true);
+    };
+    const showFromProfile = (event: Event) =>
+      show(event instanceof CustomEvent ? event.detail : null);
+    window.addEventListener(OPEN_CUSTOMIZE_BUZZ, showFromProfile);
+    const unlisten = isTauri()
+      ? listen(OPEN_CUSTOMIZE_BUZZ, () => show(null))
+      : undefined;
+    void unlisten?.catch((error) => {
+      console.warn("Customize Buzz menu could not connect", error);
+    });
+    return () => {
+      window.removeEventListener(OPEN_CUSTOMIZE_BUZZ, showFromProfile);
+      void unlisten?.then(
+        (dispose) => dispose(),
+        () => {},
+      );
+    };
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    promptInput.current?.focus();
+  }, [open]);
+  return open ? (
+    <Panel
+      key={owner + chat}
+      owner={owner}
+      chat={chat}
+      promptInput={promptInput}
+      close={() => {
+        setOpen(false);
+        previousFocus.current?.focus();
+      }}
+    />
+  ) : null;
 }
 
 function Panel({
   owner,
   chat,
+  promptInput,
   close,
 }: {
   owner: string;
   chat: string;
+  promptInput: RefObject<HTMLTextAreaElement | null>;
   close: () => void;
 }) {
-  const libraryKey = "buzz.mutable.v1.library." + owner;
-  const sessionKey = "buzz.mutable.v1.chat." + owner + "." + chat;
+  const libraryKey = `buzz.mutable.v1.library.${owner}`;
+  const sessionKey = `buzz.mutable.v1.chat.${owner}.${chat}`;
   const [library, setLibrary] = useState(() =>
     readViews(localStorage, libraryKey),
   );
@@ -58,6 +97,7 @@ function Panel({
   );
   const [html, setHtml] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [screenshots, setScreenshots] = useState<Screenshot[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"view" | "source">("view");
@@ -138,13 +178,16 @@ function Panel({
       mode === "view" ? "Codex is writing your view…" : "Opening Terminal…",
     );
     try {
+      const images = await Promise.all(screenshots.map(readScreenshot));
+      if (!mounted.current) return;
       if (mode === "source") {
-        await invoke("mutable_source", { prompt, action: "edit" });
+        await invoke("mutable_source", { prompt, action: "edit", images });
         if (mounted.current) setStatus("Source session opened in Terminal.");
       } else {
         const code = await invoke<string>("mutable_generate", {
           prompt,
           previous: view?.code ?? "",
+          images,
         });
         await invoke("mutable_render", { code, rows: [] });
         if (mounted.current)
@@ -162,7 +205,16 @@ function Panel({
   }
   const saved = library.some((v) => v.id === view?.id);
   return (
-    <aside className="mutable-panel" aria-label="Customize Buzz">
+    <aside
+      className="mutable-panel"
+      aria-label="Customize Buzz"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.stopPropagation();
+          close();
+        }
+      }}
+    >
       <header>
         <h2>Customize Buzz</h2>
         <button type="button" onClick={close} aria-label="Close Customize Buzz">
@@ -197,6 +249,8 @@ function Panel({
         </label>
         <textarea
           id="mutable-prompt"
+          ref={promptInput}
+          aria-describedby="mutable-prompt-help"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           maxLength={12000}
@@ -207,11 +261,17 @@ function Panel({
               : "Describe a change to the app…"
           }
         />
-        <p>
+        <p id="mutable-prompt-help">
           {mode === "view"
             ? "Codex writes the view. Messages from the open timeline are rendered on this Mac."
             : "Open interactive Codex in your personal Buzz checkout. You can edit, test, build and review changes there."}
         </p>
+        <ScreenshotPicker
+          files={screenshots}
+          onChange={setScreenshots}
+          prompt={promptInput}
+          disabled={busy}
+        />
         <button
           type="submit"
           className="mutable-primary"

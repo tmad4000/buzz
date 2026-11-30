@@ -14,25 +14,38 @@
 //!    while the accelerator was claimed here.
 //!
 //! So this module builds the standard menu minus both `close_window` items.
-//! Everything else matches `Menu::default()` deliberately. The webview routes
+//! The View menu also provides access to the fork's customization tools. The webview routes
 //! Cmd+W conditionally instead: Buzz Term consumes it in capture phase while
 //! it owns input, and `useCloseWindowShortcut` closes the current window in
 //! normal Buzz mode.
 
 #[cfg(target_os = "macos")]
 use tauri::menu::{
-    AboutMetadata, Menu, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
 #[cfg(target_os = "macos")]
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Manager};
 use tauri::{Builder, Runtime};
+
+#[cfg(target_os = "macos")]
+const CUSTOMIZE_BUZZ: &str = "open-customize-buzz";
 
 /// Installs Buzz's menu, replacing the `Menu::default()` Tauri would otherwise
 /// auto-install. A no-op off macOS, where that default is never created and
 /// the Cmd+W accelerator does not exist.
 pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(build);
+    let builder = builder.menu(build).on_menu_event(|app, event| {
+        if event.id().as_ref() != CUSTOMIZE_BUZZ {
+            return;
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+            let _ = app.emit_to("main", CUSTOMIZE_BUZZ, ());
+        }
+    });
     builder
 }
 
@@ -92,7 +105,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 app,
                 "View",
                 true,
-                &[&PredefinedMenuItem::fullscreen(app, None)?],
+                &[
+                    &PredefinedMenuItem::fullscreen(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &MenuItem::with_id(app, CUSTOMIZE_BUZZ, "Customize Buzz…", true, None::<&str>)?,
+                ],
             )?,
             &Submenu::with_id_and_items(
                 app,

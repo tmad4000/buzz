@@ -21,6 +21,7 @@ import type { UserStatusInput } from "@/features/user-status/types";
 import type { PresenceStatus } from "@/shared/api/types";
 import { cn } from "@/shared/lib/cn";
 import { isMacPlatform } from "@/shared/lib/platform";
+import { OPEN_CUSTOMIZE_BUZZ } from "@/features/mutable/events";
 
 interface ProfilePopoverProps {
   open: boolean;
@@ -77,6 +78,8 @@ export function ProfilePopover({
 }: ProfilePopoverProps) {
   const [statusDialogOpen, setStatusDialogOpen] = React.useState(false);
   const [presenceMenuOpen, setPresenceMenuOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const customizeOnClose = React.useRef(false);
   const hasUserStatus = Boolean(userStatusText || userStatusEmoji);
   const settingsShortcutLabel = isMacPlatform() ? "⌘," : "Ctrl+,";
 
@@ -100,7 +103,9 @@ export function ProfilePopover({
   return (
     <>
       <Popover open={open} onOpenChange={handlePopoverOpenChange}>
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
+        <PopoverTrigger asChild ref={triggerRef}>
+          {children}
+        </PopoverTrigger>
 
         <PopoverContent
           side="top"
@@ -108,6 +113,16 @@ export function ProfilePopover({
           sideOffset={-32}
           className="w-[280px] p-1"
           data-testid="profile-popover"
+          onCloseAutoFocus={(event) => {
+            if (!customizeOnClose.current) return;
+            customizeOnClose.current = false;
+            event.preventDefault();
+            window.dispatchEvent(
+              new CustomEvent(OPEN_CUSTOMIZE_BUZZ, {
+                detail: triggerRef.current,
+              }),
+            );
+          }}
           onInteractOutside={(event) => {
             const target = event.target as Node | null;
             if (target && triggerContainerRef?.current?.contains(target)) {
@@ -276,6 +291,18 @@ export function ProfilePopover({
                 </span>
               </button>
             ) : null}
+
+            <button
+              className={MENU_ITEM_CLASS}
+              onClick={() => {
+                customizeOnClose.current = true;
+                closePopover();
+              }}
+              role="menuitem"
+              type="button"
+            >
+              Customize Buzz…
+            </button>
 
             {/* ── Settings ───────────────────────────────────────── */}
             <button
