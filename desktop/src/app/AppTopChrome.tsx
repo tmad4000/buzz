@@ -4,7 +4,8 @@ import {
   UpdateStatusAnnouncement,
 } from "@/features/settings/UpdateIndicator";
 import * as React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { OPEN_CUSTOMIZE_BUZZ } from "@/features/mutable/events";
+import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 
 import { isMacPlatform } from "@/shared/lib/platform";
 import { useIsFullscreen } from "@/shared/lib/useIsFullscreen";
@@ -169,6 +170,20 @@ export function AppTopChrome({
         className="flex shrink-0 items-center gap-1"
         data-testid="header-version-cluster"
       >
+        <Button
+          aria-label="Customize Buzz"
+          title="Customize Buzz"
+          variant="ghost"
+          size="icon"
+          className={TOP_CHROME_ICON_BUTTON_CLASS}
+          onClick={(event) => {
+            window.dispatchEvent(
+              new CustomEvent(OPEN_CUSTOMIZE_BUZZ, { detail: event.currentTarget }),
+            );
+          }}
+        >
+          <Pencil aria-hidden="true" />
+        </Button>
         <AppStamp surface="header" />
         <UpdateIndicator showLabel />
         <UpdateStatusAnnouncement />

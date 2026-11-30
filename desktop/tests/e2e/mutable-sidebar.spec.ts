@@ -50,7 +50,7 @@ test("a personal view can be created, saved, restored and removed", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await page.getByRole("button", { name: "Back to original" }).click();
-  await expect(page.getByLabel("Customize Buzz", { exact: true })).toHaveCount(
+  await expect(page.getByRole("complementary", { name: "Customize Buzz" })).toHaveCount(
     0,
   );
   await openCustomizeBuzz(page);
@@ -163,4 +163,19 @@ test("screenshot paste and selection reach both Codex entry points", async ({
   await prompt.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("open-settings")).toBeFocused();
+});
+
+
+test("the toolbar pencil opens Customize Buzz and gets focus back on Escape", async ({ page }) => {
+  await installMockBridge(page);
+  await page.goto("/");
+  const pencil = page.getByRole("button", { name: "Customize Buzz", exact: true });
+  await pencil.click();
+  const panel = page.getByRole("complementary", { name: "Customize Buzz" });
+  await expect(panel.getByLabel("What would you like to see?")).toBeFocused();
+  await panel.getByRole("button", { name: "App source" }).click();
+  await expect(panel.getByLabel("What should Buzz do differently?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(pencil).toBeFocused();
 });
