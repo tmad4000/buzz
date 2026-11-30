@@ -27,6 +27,15 @@ export function useReplyComposerFocus(
       if (!input.isConnected || input.closest("[inert]")) return;
 
       request.pending = false;
+      // A late request never takes focus from another field the user is in.
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== input &&
+        !input.contains(active) &&
+        active.matches('input, textarea, select, [contenteditable="true"]')
+      )
+        return;
       // ProseMirror focuses without scrolling the browser or moving the caret.
       editor.view.focus();
       const rect = input.getBoundingClientRect();
