@@ -565,7 +565,10 @@ test.describe("message disclosure on touch", () => {
     const showMore = reply.getByRole("button", { name: "Show more" });
     await expect(showMore).toHaveAttribute("aria-expanded", "false");
     const body = await controlledMessageBody(reply, showMore);
-    await expect(chip).toBeVisible();
+    // Adopted quote rule: the nested follow-up sits right under its parent,
+    // so the layout already says what it answers and no chip is shown.
+    // (Chip jump + highlight is covered in thread-parent-quote.spec.ts.)
+    await expect(chip).toHaveCount(0);
     await expect(
       panel.getByText("The nested follow-up remains visible.", { exact: true }),
     ).toBeVisible();
@@ -574,10 +577,10 @@ test.describe("message disclosure on touch", () => {
     await expect(
       body.getByText("Exact original ending.", { exact: true }),
     ).toBeVisible();
-    await expect(chip).toBeVisible();
-    await expect(editor).toHaveText("Keep this sidebar draft");
-    await chip.tap();
-    await expect(reply).toHaveClass(/route-target-highlight-fade/);
+    await expect(chip).toHaveCount(0);
+    await expect(
+      panel.getByText("The nested follow-up remains visible.", { exact: true }),
+    ).toBeVisible();
     await expect(editor).toHaveText("Keep this sidebar draft");
   });
 });

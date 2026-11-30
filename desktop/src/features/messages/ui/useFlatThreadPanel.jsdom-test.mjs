@@ -60,9 +60,7 @@ async function mounted({ flat, mode }, run) {
     await run({
       calls,
       observed: () =>
-        observers.flatMap(({ nodes }) =>
-          nodes.map((node) => node.textContent),
-        ),
+        observers.flatMap(({ nodes }) => nodes.map((node) => node.textContent)),
       show: () => {
         const observer = observers.at(-1);
         for (const node of observer.nodes) node.getClientRects = () => [{}];
