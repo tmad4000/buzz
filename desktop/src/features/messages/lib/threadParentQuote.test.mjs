@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsParentQuote, threadParentQuote } from "./threadParentQuote.ts";
+import {
+  explicitReplyQuote,
+  needsParentQuote,
+  threadParentQuote,
+} from "./threadParentQuote.ts";
 import { threadForkLayout } from "./threadTreeLayout.ts";
 
 const parent = {
@@ -173,4 +177,26 @@ test("folded rows above break adjacency", () => {
     needsParentQuote({ parentId: "a" }, "root", null, placement.get("b")),
     true,
   );
+});
+
+test("explicit root replies quote the native root without changing the historical nested-only view", () => {
+  const direct = {
+    ...reply,
+    tags: [
+      ["h", "channel"],
+      ["e", "parent", "", "reply"],
+    ],
+  };
+  assert.equal(threadParentQuote(direct, messages, "channel"), null);
+  assert.deepEqual(explicitReplyQuote(direct, messages, "channel"), {
+    parentId: "parent",
+    rootId: "parent",
+    parentLoaded: true,
+    parentAuthor: "Paseo",
+    excerpt: "Latest edited first line",
+  });
+  assert.equal(explicitReplyQuote(direct, messages, "other"), null);
+  const missing = explicitReplyQuote(direct, new Map(), "channel");
+  assert.equal(missing.parentAuthor, undefined);
+  assert.equal(missing.parentLoaded, false);
 });

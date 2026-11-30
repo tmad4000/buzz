@@ -1,3 +1,5 @@
+import { useRouter } from "@tanstack/react-router";
+import { useInboxReplyParentCue } from "./useInboxReplyParentCue";
 import {
   AlertCircle,
   ArrowLeft,
@@ -207,6 +209,7 @@ function InboxMessageDetailPane({
 }: InboxDetailPaneProps) {
   const detailPaneRef = React.useRef<HTMLElement | null>(null);
   const { activeCommunity } = useCommunities();
+  const replyJumpHistory = useRouter({ warn: false })?.history;
   // Refs for the shared anchored-scroll hook's container and content roots.
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
@@ -267,6 +270,24 @@ function InboxMessageDetailPane({
     () => displayMessages.map(toTimelineMessage),
     [displayMessages],
   );
+  const replyCue = useInboxReplyParentCue({
+    channelId: selectedChannelId,
+    history: replyJumpHistory,
+    messages: videoReviewMessages,
+    scope:
+      activeCommunity?.id &&
+      currentPubkey &&
+      selectedChannelId &&
+      conversationId
+        ? JSON.stringify([
+            activeCommunity.id,
+            currentPubkey,
+            selectedChannelId,
+            conversationId,
+          ])
+        : null,
+    scroller: scrollContainerRef,
+  });
   const videoReviewChannelType =
     item?.item.channelType === "dm" ||
     item?.item.channelType === "stream" ||
@@ -819,6 +840,8 @@ function InboxMessageDetailPane({
                   isContinuation={isContinuation}
                   isFirst={index === 0}
                   isFocusHighlightVisible={isFocusHighlightVisible}
+                  highlightedReplyParent={replyCue.highlightId === message.id}
+                  replyCue={replyCue.render(toTimelineMessage(message))}
                   key={message.id}
                   message={message}
                   onDelete={
@@ -848,6 +871,7 @@ function InboxMessageDetailPane({
           data-testid="home-inbox-detail-composer-overlay"
           ref={composerWrapperRef}
         >
+          <div className="pointer-events-auto">{replyCue.notice}</div>
           <span
             aria-hidden="true"
             className="absolute bottom-4 left-4 h-4 w-4 bg-background"

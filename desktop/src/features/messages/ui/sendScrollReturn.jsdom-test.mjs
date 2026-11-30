@@ -71,6 +71,7 @@ function setup() {
       }),
     });
     report.capture = flow.capture;
+    report.jumpFromReading = flow.jumpFromReading;
     return h(
       "div",
       {},
@@ -280,5 +281,35 @@ test("a second pane reuses the router's current jump entry and leaves ordinary B
   } finally {
     firstUnsubscribe();
     secondUnsubscribe();
+  }
+});
+
+test("reply jump near the bottom still restores its exact reading anchor and leaves regular Back intact", () => {
+  const view = setup();
+  try {
+    view.scroller.scrollTop = 1650;
+    const anchor = { ...first, pixel: 1650 };
+    view.report.position = anchor;
+    let unavailable = false;
+    act(() => {
+      assert.equal(
+        view.report.jumpFromReading("exact-parent", () => {
+          unavailable = true;
+        }),
+        true,
+      );
+    });
+    view.flush();
+    assert.deepEqual(view.report.jumped, ["exact-parent"]);
+    assert.equal(unavailable, false);
+    assert.equal(view.rendered.queryByTestId("send-scroll-sent"), null);
+    assert.ok(view.rendered.getByTestId("send-scroll-back"));
+    act(() => view.history.back());
+    assert.deepEqual(view.report.restored, [anchor]);
+    assert.equal(view.scroller.scrollTop, 1650);
+    act(() => view.history.back());
+    assert.equal(view.history.location.href, "/home");
+  } finally {
+    view.close();
   }
 });

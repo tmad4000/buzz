@@ -9,12 +9,14 @@ import {
 
 export function useThreadSendScrollReturn({
   history,
+  trackSends = true,
   scope,
   channelId,
   onSend,
   getThread,
 }: {
   history?: RouterHistory;
+  trackSends?: boolean;
   scope: string | null;
   channelId: string | null;
   onSend: MessageComposerProps["onSend"];
@@ -72,7 +74,9 @@ export function useThreadSendScrollReturn({
     outbox,
   ) => {
     const attempt =
-      !channel || channel === channelId ? scroll.capture() : undefined;
+      trackSends && (!channel || channel === channelId)
+        ? scroll.capture()
+        : undefined;
     setHeld(attempt ? scope : null);
     if (!attempt) setTarget(null);
     try {
@@ -96,6 +100,7 @@ export function useThreadSendScrollReturn({
   };
   return {
     send,
+    jumpFromReading: scroll.jumpFromReading,
     notice: scroll.notice,
     holdsPosition: scope !== null && held === scope,
     target: target?.scope === scope ? target.id : null,

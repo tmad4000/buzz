@@ -136,70 +136,75 @@ export function useSendScrollReturn({
     };
   }, [owner]);
 
-  const reveal = (
-    id: string,
-    position: TimelineReadingPosition,
-    container: HTMLElement,
-  ) => {
-    const history = owner.history;
-    if (!history || !owner.entry) return;
-    owner.effects?.();
-    setNotice(null);
-    view.current().prepare(id);
-    const before = history.location;
-    const focused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    let frame = 0;
-    let timer = 0;
-    const stopManual = observeManualScroll(container, () => {
+  const reveal = React.useCallback(
+    (
+      id: string,
+      position: TimelineReadingPosition,
+      container: HTMLElement,
+      onUnavailable?: () => void,
+    ) => {
+      const history = owner.history;
+      if (!history || !owner.entry) return;
       owner.effects?.();
       setNotice(null);
-    });
-    owner.effects = () => {
-      cancelAnimationFrame(frame);
-      view.current().prepare(null);
-      window.clearTimeout(timer);
-      stopManual();
-    };
-    let frames = 0;
-    const jump = () => {
-      if (
-        !owner.active ||
-        history.location !== before ||
-        view.current().container !== container
-      ) {
+      view.current().prepare(id);
+      const before = history.location;
+      const focused =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      let frame = 0;
+      let timer = 0;
+      const stopManual = observeManualScroll(container, () => {
         owner.effects?.();
-        return;
-      }
-      if (++frames > 90) {
-        owner.effects?.();
-        setNotice({ kind: "sent", id });
-        return;
-      }
-      if (!view.current().jump(id)) {
-        frame = requestAnimationFrame(jump);
-        return;
-      }
-
-      view.current().prepare(null);
-      const armed = owner.entry?.push(() => {
-        owner.effects?.();
-        owner.restore?.();
-        owner.restore = view.current().restore(position);
-        if (focused?.isConnected) focused.focus({ preventScroll: true });
+        setNotice(null);
       });
-      if (armed) {
-        setNotice({ kind: "return" });
-        timer = window.setTimeout(() => {
-          setNotice(null);
-          stopManual();
-        }, PILL_MS);
-      }
-    };
-    frame = requestAnimationFrame(jump);
-  };
+      owner.effects = () => {
+        cancelAnimationFrame(frame);
+        view.current().prepare(null);
+        window.clearTimeout(timer);
+        stopManual();
+      };
+      let frames = 0;
+      const jump = () => {
+        if (
+          !owner.active ||
+          history.location !== before ||
+          view.current().container !== container
+        ) {
+          owner.effects?.();
+          return;
+        }
+        if (++frames > 90) {
+          owner.effects?.();
+          if (onUnavailable) onUnavailable();
+          else setNotice({ kind: "sent", id });
+          return;
+        }
+        if (!view.current().jump(id)) {
+          frame = requestAnimationFrame(jump);
+          return;
+        }
+
+        view.current().prepare(null);
+        const armed = owner.entry?.push(() => {
+          owner.effects?.();
+          owner.restore?.();
+          owner.restore = view.current().restore(position);
+          if (focused?.isConnected) focused.focus({ preventScroll: true });
+        });
+        if (armed) {
+          setNotice({ kind: "return" });
+          timer = window.setTimeout(() => {
+            setNotice(null);
+            stopManual();
+          }, PILL_MS);
+        }
+      };
+      frame = requestAnimationFrame(jump);
+    },
+    [owner],
+  );
 
   const capture = (): Attempt | undefined => {
     const { container, capture } = view.current();
@@ -257,6 +262,20 @@ export function useSendScrollReturn({
     };
   };
 
+  const jumpFromReading = React.useCallback(
+    (id: string, onUnavailable: () => void): boolean => {
+      const current = view.current();
+      if (!owner.active || !owner.scope || !owner.history || !current.container)
+        return false;
+      const position = current.capture();
+      if (!position?.id) return false;
+      owner.restore?.();
+      reveal(id, position, current.container, onUnavailable);
+      return true;
+    },
+    [owner, reveal],
+  );
+
   const noticeNode = notice ? (
     <Button
       className="absolute right-5 bottom-full z-20 mb-2 h-auto min-h-7 max-w-[calc(100%_-_2.5rem)] rounded-full bg-background px-3 py-1 text-xs shadow-sm"
@@ -281,5 +300,5 @@ export function useSendScrollReturn({
     </Button>
   ) : null;
 
-  return { capture, notice: noticeNode };
+  return { capture, jumpFromReading, notice: noticeNode };
 }

@@ -38,6 +38,8 @@ type InboxMessageRowProps = {
   isContinuation?: boolean;
   isFirst?: boolean;
   isFocusHighlightVisible: boolean;
+  replyCue?: React.ReactNode;
+  highlightedReplyParent?: boolean;
   message: InboxDisplayMessage;
   onDelete?: (message: InboxDisplayMessage) => void;
   onEdit?: (message: InboxDisplayMessage) => void;
@@ -61,6 +63,8 @@ export function InboxMessageRow({
   isContinuation = false,
   isFirst = false,
   isFocusHighlightVisible,
+  replyCue,
+  highlightedReplyParent,
   message,
   onDelete,
   onEdit,
@@ -149,6 +153,8 @@ export function InboxMessageRow({
         className={cn(
           "group/message relative z-10 mx-1 flex gap-2.5 rounded-2xl px-2 py-conversation-row transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
           isContinuation ? "items-center" : "items-start",
+          highlightedReplyParent &&
+            "before:pointer-events-none before:absolute before:inset-0 before:rounded-2xl before:animate-[route-target-highlight-fade_2s_ease-out_forwards] before:bg-primary/10 before:content-[''] motion-reduce:before:animate-none",
         )}
         data-message-id={message.id}
         data-testid={
@@ -262,6 +268,7 @@ export function InboxMessageRow({
             </div>
           )}
 
+          {replyCue}
           <ForwardedToAgentLine channelId={channelId} messageId={message.id} />
           <div
             className={isContinuation ? "mt-0" : "mt-conversation-body"}
