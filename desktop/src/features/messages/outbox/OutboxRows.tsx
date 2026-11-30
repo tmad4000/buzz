@@ -6,10 +6,112 @@ import { OutboxContext } from "./OutboxProvider";
 import { deleteOutbox, outboxProgress, retryOutbox } from "./runtime";
 import type { OutboxRecord } from "./types";
 
-function PendingMessage({ row }: { row: OutboxRecord }) {
+/** How long an accepted or removed row takes to collapse out of the footer. */
+export const OUTBOX_ROW_EXIT_MS = 160;
+
+/**
+ * What the composer footer shows for one pending send.
+ *
+ * - `hidden`: accepted by the relay with nothing left to report.
+ * - `slim`: one quiet line while the send is in progress or will retry.
+ * - `card`: the full message with its reason and actions, because the user
+ *   must decide something (refused, delivery uncertain, or being edited).
+ */
+export function outboxRowPresentation(
+  row: OutboxRecord,
+): "hidden" | "slim" | "card" {
+  if (row.state === "editing") return "card";
+  // Accepted rows only linger for agent wakes; surface them only on trouble.
+  if (row.accepted) return row.error ? "slim" : "hidden";
+  if (row.state === "failed") return "card";
+  // An automatic re-confirmation keeps the card instead of flickering it.
+  if (row.deliveryUncertain && (row.state !== "sending" || row.error))
+    return "card";
+  return "slim";
+}
+
+/** The single truthful status phrase for a pending send. */
+export function outboxRowLabel(row: OutboxRecord, offline: boolean): string {
+  if (row.accepted) return "Sent · Agent start pending";
+  if (row.state === "editing") return "Editing · not sent";
+  if (row.state === "failed")
+    return row.deliveryUncertain ? "Delivery not confirmed" : "Could not send";
+  if (row.state === "sending") return "Sending…";
+  if (row.error)
+    return row.deliveryUncertain
+      ? "Delivery not confirmed · will retry"
+      : "Not sent yet · will retry";
+  return offline ? "Will send when online" : "Waiting to send…";
+}
+
+function firstLine(row: OutboxRecord): string {
+  const line = row.message.content
+    .split("\n")
+    .map((part) => part.trim())
+    .find(Boolean);
+  if (line) return line;
+  return row.attachments.map((attachment) => attachment.name).join(", ");
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function UploadRing({ percentage, size }: { percentage: number; size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      role="progressbar"
+      aria-label="Uploading attachments"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percentage}
+      className="shrink-0"
+    >
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        fill="none"
+        stroke="currentColor"
+        opacity="0.2"
+        strokeWidth="2"
+      />
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        pathLength="100"
+        strokeDasharray={`${percentage} 100`}
+        transform="rotate(-90 10 10)"
+      />
+    </svg>
+  );
+}
+
+function PendingMessage({
+  row,
+  leaving = false,
+}: {
+  row: OutboxRecord;
+  leaving?: boolean;
+}) {
   const offline = useDeviceOffline();
   const [editing, setEditing] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [expanded, setExpanded] = React.useState(false);
+  const articleRef = React.useRef<HTMLElement>(null);
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const focusWithin = React.useRef(false);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -20,119 +122,180 @@ function PendingMessage({ row }: { row: OutboxRecord }) {
       setBusy(false);
     }
   };
-  const fraction = outboxProgress(row.id);
-  const percentage = Math.round(fraction * 100);
+  const presentation = outboxRowPresentation(row);
+  const forced = editing || presentation === "card";
+  const card = !leaving && (forced || expanded);
+  const label = outboxRowLabel(row, offline);
+  const uploading = row.state === "sending" && row.attachments.length > 0;
+  const percentage = Math.round(outboxProgress(row.id) * 100);
+  const line = firstLine(row);
+
+  // Switching between the line and the card replaces the focused control.
+  // Keep keyboard focus on this row instead of dropping it to the document.
+  React.useLayoutEffect(() => {
+    const article = articleRef.current;
+    if (!article || !focusWithin.current) return;
+    const active = document.activeElement;
+    // Focus that is still somewhere real (here or elsewhere) is left alone.
+    if (active && active !== document.body) return;
+    const target =
+      toggleRef.current ??
+      article.querySelector<HTMLButtonElement>("button:not([disabled])");
+    target?.focus();
+  }, [card, editing]);
+
+  if (leaving)
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-6 items-center gap-2 px-2 text-xs text-muted-foreground"
+      >
+        <span className="shrink-0 whitespace-nowrap">{label}</span>
+        <span className="min-w-0 truncate">{line}</span>
+      </div>
+    );
+
   return (
     <article
-      className={`flex shrink-0 flex-col rounded-xl border bg-muted/30 px-3 py-2 text-sm ${editing ? "min-h-32" : "h-32 overflow-hidden"}`}
+      ref={articleRef}
       aria-label="Queued message"
       data-outbox-id={row.id}
+      data-outbox-presentation={card ? "card" : "slim"}
+      onFocus={() => {
+        focusWithin.current = true;
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && !event.currentTarget.contains(next))
+          focusWithin.current = false;
+      }}
+      className={
+        card
+          ? "flex shrink-0 flex-col rounded-xl border bg-muted/30 px-3 py-2 text-sm"
+          : "group flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted/40"
+      }
+      onClick={
+        card
+          ? undefined
+          : (event) => {
+              if (event.target === toggleRef.current) return;
+              setExpanded(true);
+            }
+      }
     >
-      {editing ? (
-        <OutboxEditor row={row} onClose={() => setEditing(false)} />
-      ) : (
-        <p className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words">
-          {row.message.content}
-        </p>
-      )}
-      {row.attachments.length > 0 ? (
-        <p className="mt-1 shrink-0 truncate text-xs text-muted-foreground">
-          {row.attachments.map((attachment) => attachment.name).join(", ")}
-        </p>
-      ) : null}
-      <div
-        className="mt-1 flex h-5 shrink-0 items-center gap-2 text-xs text-muted-foreground"
-        role="status"
-      >
-        {row.state === "sending" && row.attachments.length > 0 ? (
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 20 20"
-            role="progressbar"
-            aria-label="Uploading attachments"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percentage}
+      {card ? (
+        <>
+          {editing ? (
+            <OutboxEditor row={row} onClose={() => setEditing(false)} />
+          ) : (
+            <p className="max-h-32 min-h-0 overflow-y-auto whitespace-pre-wrap break-words">
+              {row.message.content}
+            </p>
+          )}
+          {row.attachments.length > 0 ? (
+            <p className="mt-1 shrink-0 truncate text-xs text-muted-foreground">
+              {row.attachments.map((attachment) => attachment.name).join(", ")}
+            </p>
+          ) : null}
+          <div
+            className="mt-1 flex min-h-5 shrink-0 items-center gap-2 text-xs text-muted-foreground"
+            role="status"
           >
-            <circle
-              cx="10"
-              cy="10"
-              r="8"
-              fill="none"
-              stroke="currentColor"
-              opacity="0.2"
-              strokeWidth="2"
-            />
-            <circle
-              cx="10"
-              cy="10"
-              r="8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              pathLength="100"
-              strokeDasharray={`${percentage} 100`}
-              transform="rotate(-90 10 10)"
-            />
-          </svg>
-        ) : null}
-        <span className="shrink-0 whitespace-nowrap">
-          {row.accepted
-            ? "Sent · Agent start pending"
-            : row.state === "editing"
-              ? "Editing · not sent"
-              : row.state === "failed"
-                ? "Could not send"
-                : row.state === "sending"
-                  ? "Sending…"
-                  : offline
-                    ? "Will send when online"
-                    : "Waiting to send…"}
-        </span>
-        {row.error ? (
-          <span className="min-w-0 truncate" title={row.error}>
-            {row.error}
+            {uploading ? <UploadRing percentage={percentage} size={18} /> : null}
+            <span
+              className={`shrink-0 whitespace-nowrap ${row.state === "failed" ? "font-medium text-destructive" : ""}`}
+            >
+              {label}
+            </span>
+            {row.error ? (
+              <span className="min-w-0 break-words" title={row.error}>
+                {row.error}
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-2 flex h-6 shrink-0 items-center gap-3 text-xs">
+            {row.state !== "sending" && !editing ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => retryOutbox(row.id))}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || row.deliveryUncertain || row.accepted}
+                  title={
+                    row.deliveryUncertain
+                      ? "Retry to confirm delivery before editing"
+                      : undefined
+                  }
+                  onClick={() =>
+                    void run(async () => {
+                      await prepareOutboxEditor(row.id);
+                      setEditing(true);
+                    })
+                  }
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => deleteOutbox(row.id))}
+                >
+                  Delete
+                </button>
+              </>
+            ) : null}
+            {!forced ? (
+              <button
+                ref={toggleRef}
+                type="button"
+                className="ml-auto text-muted-foreground hover:text-foreground"
+                aria-expanded={true}
+                onClick={() => setExpanded(false)}
+              >
+                Hide
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <span
+            role="status"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+          >
+            {uploading ? <UploadRing percentage={percentage} size={14} /> : null}
+            {label}
           </span>
-        ) : null}
-      </div>
-      <div className="mt-2 flex h-6 shrink-0 gap-3 text-xs">
-        {row.state !== "sending" && !editing ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => retryOutbox(row.id))}
+          {uploading ? (
+            <span aria-hidden="true" className="shrink-0 tabular-nums">
+              {percentage}%
+            </span>
+          ) : null}
+          <button
+            ref={toggleRef}
+            type="button"
+            aria-expanded={false}
+            aria-label={`Show queued message: ${line}`}
+            className="min-w-0 flex-1 truncate rounded-sm text-left text-foreground/70 outline-none group-hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => setExpanded(true)}
+          >
+            {line}
+          </button>
+          {row.error ? (
+            <span
+              className="min-w-0 max-w-[45%] shrink truncate"
+              title={row.error}
             >
-              Retry
-            </button>
-            <button
-              type="button"
-              disabled={busy || row.deliveryUncertain || row.accepted}
-              title={
-                row.deliveryUncertain
-                  ? "Retry to confirm delivery before editing"
-                  : undefined
-              }
-              onClick={() =>
-                void run(async () => {
-                  await prepareOutboxEditor(row.id);
-                  setEditing(true);
-                })
-              }
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => deleteOutbox(row.id))}
-            >
-              Delete
-            </button>
-          </>
-        ) : null}
-      </div>
+              {row.error}
+            </span>
+          ) : null}
+        </>
+      )}
     </article>
   );
 }
@@ -146,19 +309,89 @@ export function OutboxRows({
   rootId?: string | null;
 }) {
   const { rows } = React.useContext(OutboxContext);
-  const visible = rows.filter(
+  const shown = rows.filter(
     (row) =>
       row.message.channelId === channelId &&
-      row.message.rootEventId === (rootId ?? null),
+      row.message.rootEventId === (rootId ?? null) &&
+      outboxRowPresentation(row) !== "hidden",
   );
-  return visible.length > 0 ? (
+  const shownKey = shown.map((row) => row.id).join(" ");
+  const scope = `${channelId ?? ""} ${rootId ?? ""}`;
+
+  // Rows that just left keep their slot while collapsing, so accepting a send
+  // never makes the composer jump. This is derived during render: the slot
+  // must stay mounted in the same commit for the collapse to transition.
+  // Reduced motion removes them immediately.
+  const latest = React.useRef<readonly OutboxRecord[]>(shown);
+  const [track, setTrack] = React.useState<{
+    key: string;
+    scope: string;
+    leaving: ReadonlyArray<{ row: OutboxRecord; until: number }>;
+  }>({ key: shownKey, scope, leaving: [] });
+  if (track.key !== shownKey || track.scope !== scope) {
+    const present = new Set(shown.map((row) => row.id));
+    let leaving = track.leaving.filter((entry) => !present.has(entry.row.id));
+    if (track.scope !== scope) leaving = [];
+    else if (!prefersReducedMotion()) {
+      const gone = latest.current.filter((row) => !present.has(row.id));
+      const goneIds = new Set(gone.map((row) => row.id));
+      const until = Date.now() + OUTBOX_ROW_EXIT_MS;
+      leaving = [
+        ...leaving.filter((entry) => !goneIds.has(entry.row.id)),
+        ...gone.map((row) => ({ row, until })),
+      ];
+    }
+    setTrack({ key: shownKey, scope, leaving });
+  }
+  React.useLayoutEffect(() => {
+    latest.current = shown;
+  });
+  React.useEffect(() => {
+    if (track.leaving.length === 0) return;
+    const next = Math.min(...track.leaving.map((entry) => entry.until));
+    const timer = setTimeout(
+      () => {
+        const now = Date.now();
+        setTrack((current) => ({
+          ...current,
+          leaving: current.leaving.filter((entry) => entry.until > now),
+        }));
+      },
+      Math.max(0, next - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [track.leaving]);
+
+  const leaving = track.leaving.map((entry) => entry.row);
+  const presentIds = new Set(shown.map((row) => row.id));
+  const items = [
+    ...shown.map((row) => ({ row, exiting: false })),
+    ...leaving
+      .filter((row) => !presentIds.has(row.id))
+      .map((row) => ({ row, exiting: true })),
+  ].sort((a, b) => a.row.sequence - b.row.sequence);
+  if (items.length === 0) return null;
+  const anyCard = shown.some((row) => outboxRowPresentation(row) === "card");
+  return (
     <section
-      className="mb-2 flex max-h-64 flex-col gap-2 overflow-y-auto"
+      className={`flex flex-col overflow-y-auto ${anyCard ? "max-h-64" : "max-h-[5.25rem]"}`}
       aria-label="Messages waiting to send"
     >
-      {visible.map((row) => (
-        <PendingMessage key={row.id} row={row} />
-      ))}
+      {items.map(({ row, exiting }) => {
+        return (
+          <div
+            key={row.id}
+            data-outbox-slot={exiting ? "leaving" : "present"}
+            className={`grid shrink-0 transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${exiting ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="pb-1">
+                <PendingMessage row={row} leaving={exiting} />
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </section>
-  ) : null;
+  );
 }
