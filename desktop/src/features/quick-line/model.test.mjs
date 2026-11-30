@@ -17,13 +17,22 @@ import {
   prepareQuickLineDelivery,
   resolveDestination,
 } from "./delivery.ts";
-import { FEEDBACK_ROUTING_CANDIDATE } from "./bridgeReferences.ts";
+import {
+  FEEDBACK_REFERENCE,
+  isBridgeRelay,
+  PASEO_REFERENCE,
+} from "./bridgeReferences.ts";
+import {
+  BRIDGE_PUBKEY,
+  isDefaultDeliveryChannel,
+  JACOB_PUBKEY,
+} from "../channel-delivery/model.ts";
 const signer = "a".repeat(64),
   bridge = "b".repeat(64);
 const id = "11111111-1111-4111-8111-111111111111";
 const ref = {
   destination: "paseo",
-  channelId: id,
+  isChannel: (value) => value === id,
   signerPubkey: signer,
   memberPubkeys: [signer, bridge],
   visibility: "private",
@@ -150,7 +159,7 @@ test("one publisher attempt only, no retry on ambiguous outcome, captured scope 
     communityId: id,
     signer,
     destination: "paseo",
-    channelId: id,
+    isChannel: (value) => value === id,
     content: "hello",
   };
   let calls = 0;
@@ -187,7 +196,7 @@ test("recent send statuses are bounded to three and update the same attempt", ()
     rows = recentStatuses(rows, {
       id: String(i),
       destination: "paseo",
-      channelId: id,
+      isChannel: (value) => value === id,
       state: "sending",
     });
   assert.deepEqual(
@@ -199,18 +208,22 @@ test("recent send statuses are bounded to three and update the same attempt", ()
   assert.equal(rows[0].state, "sent");
 });
 
-test("a known routing entry alone cannot unlock feedback publication or disclosure", () => {
-  assert.equal(
-    FEEDBACK_ROUTING_CANDIDATE.channelId,
-    "4ac4f8a9-83e0-4418-beb2-00a88f691c3d",
-  );
-  assert.equal(
-    resolveDestination(FEEDBACK_ROUTING_CANDIDATE, signer, [
-      { ...channel, id: FEEDBACK_ROUTING_CANDIDATE.channelId },
-    ]),
-    null,
-  );
+test("feedback has no reference, and the P2 target is recognised only by hash", () => {
+  assert.equal(FEEDBACK_REFERENCE, null);
+  assert.equal(resolveDestination(FEEDBACK_REFERENCE, signer, [channel]), null);
   assert.equal(canShareSource(channel, null), false);
+  // Same hashed rule as the 11.4 channel-delivery model; no ids in source.
+  assert.equal(PASEO_REFERENCE.isChannel, isDefaultDeliveryChannel);
+  assert.equal(PASEO_REFERENCE.isChannel(id), false);
+  assert.equal(PASEO_REFERENCE.isChannel("not-a-uuid"), false);
+  assert.equal(PASEO_REFERENCE.signerPubkey, JACOB_PUBKEY);
+  assert.deepEqual(PASEO_REFERENCE.memberPubkeys, [
+    JACOB_PUBKEY,
+    BRIDGE_PUBKEY,
+  ]);
+  assert.equal(isBridgeRelay("wss://relay.example.invalid"), false);
+  assert.equal(isBridgeRelay("not a url"), false);
+  assert.equal(isBridgeRelay(null), false);
 });
 
 test("fresh native audience gates source quotation; quoted roots never retarget publication", async () => {
@@ -233,6 +246,7 @@ test("fresh native audience gates source quotation; quoted roots never retarget 
   };
   const prepared = await prepareQuickLineDelivery(
     ref,
+    id,
     signer,
     sourceId,
     { text: "ask", context },
@@ -244,6 +258,7 @@ test("fresh native audience gates source quotation; quoted roots never retarget 
   assert.equal(prepared.threadHeadId, null);
   const withheld = await prepareQuickLineDelivery(
     ref,
+    id,
     signer,
     sourceId,
     { text: "ask", context },
@@ -267,6 +282,7 @@ test("scope retirement and changed destination roster reject before publication;
   await assert.rejects(
     prepareQuickLineDelivery(
       ref,
+      id,
       signer,
       null,
       { text: "ask", context: null },
@@ -284,6 +300,7 @@ test("scope retirement and changed destination roster reject before publication;
   await assert.rejects(
     prepareQuickLineDelivery(
       ref,
+      id,
       signer,
       null,
       { text: "ask", context: null },
@@ -301,7 +318,8 @@ test("scope retirement and changed destination roster reject before publication;
   let reads = 0;
   await assert.rejects(
     prepareQuickLineDelivery(
-      { ...ref, rootId: "d3caa262-cdcd-454d-9d42-0cd05ac69156" },
+      { ...ref, rootId: "00000000-0000-4000-8000-0000000000aa" },
+      id,
       signer,
       null,
       { text: "ask", context: null },

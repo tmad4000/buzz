@@ -3,7 +3,8 @@ import type { Channel } from "@/shared/api/types";
 import type { ForwardAudiences } from "@/features/forward-agent/audience";
 export type DestinationReference = {
   destination: Destination;
-  channelId: string;
+  /** Matches the target among the user's loaded channels; never UI text. */
+  isChannel: (channelId: string) => boolean;
   signerPubkey: string;
   memberPubkeys: readonly string[];
   visibility: "private" | "open";
@@ -16,8 +17,8 @@ export function resolveDestination(
   channels: readonly Channel[],
 ) {
   if (!reference || !signer || signer !== reference.signerPubkey) return null;
-  const candidates = channels.filter(
-    (channel) => channel.id === reference.channelId,
+  const candidates = channels.filter((channel) =>
+    reference.isChannel(channel.id),
   );
   if (candidates.length !== 1) return null;
   const channel = candidates[0];
@@ -65,6 +66,7 @@ export type QuickLineSubmission = {
 /** Fresh native-scoped audiences, not route config or renderer membership claims. */
 export async function prepareQuickLineDelivery(
   reference: DestinationReference,
+  targetChannelId: string,
   signer: string,
   sourceChannelId: string | null,
   submission: QuickLineSubmission,
@@ -72,17 +74,23 @@ export async function prepareQuickLineDelivery(
   readAudiences: (source: string, target: string) => Promise<ForwardAudiences>,
 ) {
   if (!stillCurrent()) throw new Error("QuickLine scope changed.");
+  if (!reference.isChannel(targetChannelId))
+    throw new Error("Destination unavailable.");
   if (reference.rootId && !/^[0-9a-f]{64}$/.test(reference.rootId))
     throw new Error("Invalid native thread root.");
   const audiences = await readAudiences(
-    sourceChannelId ?? reference.channelId,
-    reference.channelId,
+    sourceChannelId ?? targetChannelId,
+    targetChannelId,
   );
   if (!stillCurrent()) throw new Error("QuickLine scope changed.");
   const target = resolveDestination(reference, signer, [
     audiences.target.channel,
   ]);
-  if (!target || audiences.source.channel.id !== (sourceChannelId ?? target.id))
+  if (
+    !target ||
+    target.id !== targetChannelId ||
+    audiences.source.channel.id !== (sourceChannelId ?? target.id)
+  )
     throw new Error("Destination audience changed or is unavailable.");
   return {
     target,

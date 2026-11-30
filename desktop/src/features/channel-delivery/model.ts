@@ -16,8 +16,15 @@ const DEFAULT_CHANNEL_KEY =
 const DELIVERY_ORIGIN_HASH =
   "18256b0693cc0e2e6e556775fb47f4bf475d7fa898b85504f476218e57daf040";
 
+/** Whether a channel is the one known to be bridged by default (P2), by hash. */
+export function isDefaultDeliveryChannel(channelId: string): boolean {
+  return UUID.test(channelId) && channelKey(channelId) === DEFAULT_CHANNEL_KEY;
+}
+
 export function isDeliveryRelay(origin: string | null | undefined): boolean {
-  return Boolean(origin && bytesToHex(sha256(utf8ToBytes(origin))) === DELIVERY_ORIGIN_HASH);
+  return Boolean(
+    origin && bytesToHex(sha256(utf8ToBytes(origin))) === DELIVERY_ORIGIN_HASH,
+  );
 }
 export const JACOB_PUBKEY =
   "3eb6491e9fecd5e2c0221f76b79685a1478b591bf90ea155f5352ebe12672e1f";
@@ -208,7 +215,9 @@ export function deliveryView(
 ): DeliveryView {
   // Only P2 is known to be bridged without the bridge saying so.
   if (!state)
-    return UUID.test(channelId) && channelKey(channelId) === DEFAULT_CHANNEL_KEY ? { kind: "unknown" } : { kind: "hidden" };
+    return isDefaultDeliveryChannel(channelId)
+      ? { kind: "unknown" }
+      : { kind: "hidden" };
   const entry = state.entries.get(channelKey(channelId));
   if (!entry) return { kind: "hidden" };
   const base = {

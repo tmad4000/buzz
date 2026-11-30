@@ -28,7 +28,7 @@ test("an old audience read cannot resume after same-account A to B to A", async 
   };
   const ref = {
     destination: "paseo",
-    channelId: channel.id,
+    isChannel: (value) => value === channel.id,
     signerPubkey: signer,
     memberPubkeys: channel.memberPubkeys,
     visibility: "private",
@@ -39,6 +39,7 @@ test("an old audience read cannot resume after same-account A to B to A", async 
     let release;
     const waiting = prepareQuickLineDelivery(
       ref,
+      channel.id,
       signer,
       null,
       { text: "old", context: null },

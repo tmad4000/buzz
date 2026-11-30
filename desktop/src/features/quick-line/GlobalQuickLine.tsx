@@ -14,11 +14,9 @@ import { useQuickLineVisit } from "./useQuickLineVisit";
 import { selectedMessageText } from "./selectedMessageText";
 import {
   FEEDBACK_REFERENCE,
-  FEEDBACK_ROUTING_CANDIDATE,
+  isBridgeRelay,
   PASEO_REFERENCE,
   QUICK_LINE_OFFERED,
-  BRIDGE_RELAY_HTTP,
-  BRIDGE_RELAY_WS,
 } from "./bridgeReferences";
 import {
   canShareSource,
@@ -63,9 +61,9 @@ export function GlobalQuickLine() {
   const references = { paseo: PASEO_REFERENCE, feedback: FEEDBACK_REFERENCE };
   const readyScope = Boolean(
     activeCommunity &&
-      [BRIDGE_RELAY_HTTP, BRIDGE_RELAY_WS].includes(activeCommunity.relayUrl) &&
+      isBridgeRelay(activeCommunity.relayUrl) &&
       outbox.enabled &&
-      outbox.relayUrl === BRIDGE_RELAY_HTTP &&
+      isBridgeRelay(outbox.relayUrl) &&
       outbox.signerPubkey === readyIdentity?.pubkey,
   );
   const targets = {
@@ -113,13 +111,15 @@ export function GlobalQuickLine() {
       !target ||
       !reference ||
       !QUICK_LINE_OFFERED.includes(destination) ||
+      !outbox.relayUrl ||
       !isCurrentVisit()
     )
       throw new Error("Destination unavailable.");
     // Capture BOTH existing native-send and durable-outbox scope before awaits.
     // No fallback to a later selected community, account or outbox provider.
     const expectedScope = {
-      relayUrl: BRIDGE_RELAY_HTTP,
+      // readyScope verified this is the bridge relay (by hash).
+      relayUrl: outbox.relayUrl,
       signerPubkey: readyIdentity.pubkey,
     };
     const outboxScope = { ...expectedScope };
@@ -133,6 +133,7 @@ export function GlobalQuickLine() {
         : null;
     const prepared = await prepareQuickLineDelivery(
       reference,
+      target.id,
       readyIdentity.pubkey,
       sourceChannelId,
       submission,
@@ -186,11 +187,11 @@ export function GlobalQuickLine() {
       triggerTarget={slot}
       destinations={{
         paseo: {
-          channelId: PASEO_REFERENCE.channelId,
+          channelId: targets.paseo?.id ?? "",
           available: Boolean(targets.paseo && readyScope),
         },
         feedback: {
-          channelId: FEEDBACK_ROUTING_CANDIDATE.channelId,
+          channelId: targets.feedback?.id ?? "",
           available: Boolean(
             QUICK_LINE_OFFERED.includes("feedback") &&
               targets.feedback &&
