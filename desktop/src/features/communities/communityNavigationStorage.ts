@@ -128,7 +128,7 @@ export function consumePendingCommunityRestore(communityId: string): boolean {
 // The same destinations map also carries `communityId|pubkey` entries holding
 // the exact account's channel and open thread. The legacy `communityId` entry
 // stays owned by the community-switch path (written when leaving a
-// community), exactly as before; the spot only reads it as a fallback.
+// community), exactly as before; the spot never reads or writes it.
 
 function spotKey(communityId: string, pubkey: string): string {
   return `${communityId}|${pubkey.toLowerCase()}`;
