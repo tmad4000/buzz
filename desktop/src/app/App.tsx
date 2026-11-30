@@ -1,3 +1,4 @@
+import { MutableSidebar } from "@/features/mutable/MutableSidebar";
 import { prepareOfflineCache } from "@/shared/api/offlineCache";
 import {
   hydrateOfflineQueries,
@@ -785,14 +786,25 @@ function MachineBootstrap({ sharedIdentity }: { sharedIdentity: boolean }) {
   if (machine.stage === "keyring-locked") return <KeyringLockedScreen />;
   if (machine.stage === "relaunch-required") return <RelaunchRequiredScreen />;
   if (machine.stage === "blocking") return <AppLoadingGate />;
+  const sidebar = acceptsCommunityDeepLinks && (
+    <MutableSidebar
+      owner={JSON.stringify([
+        machine.currentPubkey ?? "onboarding",
+        activeCommunity?.id ?? "local",
+      ])}
+    />
+  );
   if (machine.stage === "ready") {
     return (
-      <CommunityApp
-        continueOnboarding={continueOnboarding}
-        currentPubkey={machine.currentPubkey}
-        onBackToMachineConfig={reopenMachineConfig}
-        sharedIdentity={sharedIdentity}
-      />
+      <>
+        <CommunityApp
+          continueOnboarding={continueOnboarding}
+          currentPubkey={machine.currentPubkey}
+          onBackToMachineConfig={reopenMachineConfig}
+          sharedIdentity={sharedIdentity}
+        />
+        {sidebar}
+      </>
     );
   }
 
@@ -816,6 +828,7 @@ function MachineBootstrap({ sharedIdentity }: { sharedIdentity: boolean }) {
         queryClient={machine.queryClient}
       />
       {shouldAcknowledgeDeepLink ? <PendingInviteGate /> : null}
+      {sidebar}
     </>
   );
 }

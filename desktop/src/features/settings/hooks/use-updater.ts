@@ -32,6 +32,11 @@ export function useUpdater() {
   const manual = useRef(false);
   const pending = useRef<ReturnType<typeof explicitUpdate> | null>(null);
   const run = useCallback(async (background: boolean) => {
+    if (appBuild.version.includes("-mutable.")) {
+      setLatestCheck("Mutable preview builds are distributed separately");
+
+      return;
+    }
     if (pending.current?.busy || (background && pending.current)) return;
     if (!background) manual.current = true;
     if (inFlight.current) {

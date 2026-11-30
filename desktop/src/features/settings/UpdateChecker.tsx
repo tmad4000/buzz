@@ -1,3 +1,4 @@
+import { appBuild } from "@/shared/lib/appBuild";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useUpdaterContext } from "./hooks/UpdaterProvider";
 import { Button } from "@/shared/ui/button";
@@ -9,6 +10,26 @@ import { SettingsSectionHeader } from "./ui/SettingsSectionHeader";
 export function UpdateChecker() {
   const { status, checkForUpdate, installAndRelaunch } = useUpdaterContext();
 
+  if (appBuild.version.includes("-mutable.")) {
+    return (
+      <section data-testid="settings-updates">
+        <SettingsSectionHeader
+          title="Buzz Mutable releases"
+          description={`Installed preview ${appBuild.version}`}
+        />
+        <Button
+          onClick={() =>
+            void openUrl(
+              "https://github.com/tmad4000/buzz/releases/tag/buzz-mutable-v" +
+                appBuild.version,
+            )
+          }
+        >
+          Open preview release
+        </Button>
+      </section>
+    );
+  }
   return (
     <section className="min-w-0" data-testid="settings-updates">
       <SettingsSectionHeader

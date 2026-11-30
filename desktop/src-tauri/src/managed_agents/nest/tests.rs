@@ -365,7 +365,7 @@ fn ensure_skill_symlinks_skip_dangling_symlink() {
 fn cli_link_name_prod_follows_build_identity() {
     let expected = crate::build_identity::demo_slug()
         .map(|slug| format!("buzz-demo-{slug}"))
-        .unwrap_or_else(|| "buzz-ideaflow".to_string());
+        .unwrap_or_else(|| "buzz-mutable".to_string());
     assert_eq!(cli_link_name(false), expected);
 }
 

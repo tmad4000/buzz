@@ -3,6 +3,7 @@ mod app_menu;
 mod app_state;
 mod archive;
 mod build_identity;
+mod mutable;
 mod builderlab;
 mod channel_head_cache;
 mod commands;
@@ -530,6 +531,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            mutable::mutable_generate,
+            mutable::mutable_render,
+            mutable::mutable_source,
             terminal_runtime::terminal_attach,
             terminal_runtime::terminal_detach,
             terminal_runtime::terminal_close,

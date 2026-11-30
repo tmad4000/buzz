@@ -1,0 +1,117 @@
+.mutable-tab,
+.mutable-panel {
+  --paper: Canvas;
+  --ink: CanvasText;
+  --rule: color-mix(in srgb, var(--ink) 20%, transparent);
+  --wash: color-mix(in srgb, var(--ink) 6%, var(--paper));
+  color: var(--ink);
+  background: var(--paper);
+  font: 13px / 1.5 inherit;
+}
+.mutable-tab {
+  position: fixed;
+  right: 14px;
+  top: 48px;
+  z-index: 1000;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  padding: 5px 13px;
+  box-shadow: 0 2px 10px #0002;
+  font-weight: 600;
+}
+.mutable-panel {
+  position: fixed;
+  z-index: 1010;
+  right: 0;
+  top: 40px;
+  bottom: 0;
+  width: min(440px, 95vw);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow: auto;
+  border-left: 1px solid var(--rule);
+  box-shadow: -8px 0 32px #0002;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mutable-panel header,
+.mutable-actions,
+.mutable-panel nav,
+.mutable-library {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mutable-panel h2 {
+  font:
+    600 25px / 1.2 Georgia,
+    serif;
+  margin: 0;
+}
+.mutable-panel button,
+.mutable-panel select {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mutable-panel nav {
+  justify-content: start;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px;
+}
+.mutable-panel nav button[aria-pressed="true"] {
+  background: var(--wash);
+  font-weight: 650;
+}
+.mutable-panel label {
+  display: block;
+  font-weight: 600;
+}
+.mutable-panel textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--wash);
+  color: var(--ink);
+  margin-top: 6px;
+}
+.mutable-panel form p,
+.mutable-panel footer {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--ink) 72%, var(--paper));
+  margin: 6px 0 12px;
+}
+.mutable-panel .mutable-primary {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: bold;
+}
+.mutable-panel button:disabled {
+  opacity: 0.5;
+}
+.mutable-library select {
+  min-width: 0;
+  max-width: 80%;
+}
+.mutable-panel iframe {
+  width: 100%;
+  min-height: 210px;
+  flex: 1;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.mutable-panel footer {
+  margin-top: auto;
+}
+.mutable-panel :focus-visible,
+.mutable-tab:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}

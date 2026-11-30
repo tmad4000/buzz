@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Buzz Ideaflow",
-  "version": "0.5.28-ideaflow.11.4",
-  "identifier": "app.ideaflow.buzz",
+  "productName": "Buzz Mutable",
+  "version": "0.5.28-mutable.1",
+  "identifier": "app.ideaflow.buzz.mutable",
   "build": {
     "beforeDevCommand": {
       "script": "exec ./node_modules/.bin/vite",
@@ -16,7 +16,7 @@
   "app": {
     "windows": [
       {
-        "title": "Buzz Ideaflow",
+        "title": "Buzz Mutable",
         "width": 900,
         "height": 650,
         "maximized": true,
@@ -42,21 +42,22 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/tmad4000/buzz/releases/latest/download/latest.json"
+        "https://github.com/tmad4000/buzz/releases/download/buzz-mutable-channel/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYzQTEyM0EzMDA3RDA5M0MKUldROENYMEFveU9oWTNjOTViNzBnZEZJV3k3c1p6RlNrYmtQaU1jdm15N1FXcWJSVHJkeDBnQXcK"
     },
     "deep-link": {
       "desktop": {
-        "schemes": ["buzz-ideaflow"]
+        "schemes": ["buzz-mutable"]
       }
     }
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "targets": "all",
     "externalBin": [
+      "binaries/buzz-mutable-render",
       "binaries/buzz-acp",
       "binaries/buzz-agent",
       "binaries/buzz-backend-kubernetes",
@@ -89,7 +90,7 @@
           "y": 330
         }
       },
-      "bundleVersion": "11.4"
+      "bundleVersion": "1"
     }
   }
 }
