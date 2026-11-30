@@ -43,7 +43,10 @@ function getInitialThreadPanelWidth({
   }
 
   try {
-    const raw = window.sessionStorage.getItem(sessionKey);
+    // Survives relaunch/update; the pre-11.4 per-session value is adopted once.
+    const raw =
+      window.localStorage.getItem(sessionKey) ??
+      window.sessionStorage.getItem(sessionKey);
     if (!raw) {
       return defaultWidthPx;
     }
@@ -81,12 +84,14 @@ export function useThreadPanelWidth(
       return;
     }
 
+    // Persist only settled widths, not every pointer-move frame of a drag.
+    if (isResizing) return;
     try {
-      window.sessionStorage.setItem(sessionKey, String(widthPx));
+      window.localStorage.setItem(sessionKey, String(widthPx));
     } catch {
       // Ignore storage failures and keep in-memory width for this session.
     }
-  }, [sessionKey, widthPx]);
+  }, [isResizing, sessionKey, widthPx]);
 
   const onResizeStart = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {

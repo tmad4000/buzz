@@ -11,6 +11,9 @@ import {
   type DraftState,
 } from "@/features/messages/lib/useDrafts";
 
+/** Idle delay before a typed draft is written through to storage. */
+const DRAFT_TYPING_FLUSH_MS = 800;
+
 type UseDraftPersistLifecycleParams = {
   effectiveDraftKey: string | null | undefined;
   channelId: string | null | undefined;
@@ -170,6 +173,9 @@ export function useDraftPersistLifecycle({
     },
     [],
   );
+  const flushTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const restoredQueuedAttachmentsRef = React.useRef<QueuedMediaAttachment[]>(
     [],
   );
@@ -227,6 +233,9 @@ export function useDraftPersistLifecycle({
     isRestoringContentRef.current = false;
 
     return () => {
+      // The outgoing visit is persisted right here; drop its typing flush.
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
       // Another composer or explicit inbox deletion may supersede this visit
       // without changing its editor. A send claim alone does not block saving
       // the outgoing editor: optimistic clear must still persist normally.
@@ -253,10 +262,74 @@ export function useDraftPersistLifecycle({
     };
   }, [effectiveDraftKey]);
 
+  // Unmount cleanup never runs when the app quits, reloads, updates or
+  // crashes, so the visible draft is also flushed shortly after typing and
+  // whenever the window hides or unloads. Reads the live editor at flush time,
+  // so a send that cleared it in the meantime persists nothing.
+  const flushVisibleDraftRef = React.useRef<() => void>(() => {});
+  flushVisibleDraftRef.current = () => {
+    if (
+      !effectiveDraftKey ||
+      isRestoringContentRef.current ||
+      lastAuthoredRevisionRef.current !== authority.authoredRevision
+    ) {
+      return;
+    }
+    const content = emptyContentIsAuthoritativeRef.current
+      ? ""
+      : persistedContent(syncComposerContentFromEditor());
+    persistDraft(
+      effectiveDraftKey,
+      content,
+      channelId ?? effectiveDraftKey,
+      [...pendingImetaForPersistRef.current],
+      [...spoileredAttachmentUrlsRef.current],
+      getMentionRefs(content),
+    );
+  };
+  React.useEffect(() => {
+    const flush = () => {
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+      flushVisibleDraftRef.current();
+    };
+    const flushIfHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    const win = typeof window === "undefined" ? null : window;
+    const doc = typeof document === "undefined" ? null : document;
+    const canListen = (target: unknown): target is EventTarget =>
+      typeof (target as EventTarget | null)?.addEventListener === "function";
+    if (canListen(win)) {
+      win.addEventListener("pagehide", flush);
+      win.addEventListener("beforeunload", flush);
+    }
+    if (canListen(doc)) doc.addEventListener("visibilitychange", flushIfHidden);
+    return () => {
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+      if (canListen(win)) {
+        win.removeEventListener("pagehide", flush);
+        win.removeEventListener("beforeunload", flush);
+      }
+      if (canListen(doc)) {
+        doc.removeEventListener("visibilitychange", flushIfHidden);
+      }
+    };
+  }, []);
+
   const trackAuthoredContent = React.useCallback(
     (content: string) => {
       if (isRestoringContentRef.current) return;
       if (!effectiveDraftKey) return;
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current =
+        content.length > 0
+          ? setTimeout(() => {
+              flushTimerRef.current = null;
+              flushVisibleDraftRef.current();
+            }, DRAFT_TYPING_FLUSH_MS)
+          : null;
       recordDraftAuthoredContent(effectiveDraftKey, content);
       lastAuthoredRevisionRef.current = authority.authoredRevision;
       if (content.length > 0) {

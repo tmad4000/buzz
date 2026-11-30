@@ -3162,7 +3162,7 @@ test("opens a single-level thread panel with inline expansion", async ({
   ).toHaveCount(0);
 });
 
-test("thread panel width uses session storage and reset handle", async ({
+test("thread panel width adopts the legacy session value, persists, and resets", async ({
   page,
 }) => {
   const customWidthPx = 520;

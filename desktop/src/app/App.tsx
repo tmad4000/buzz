@@ -81,6 +81,7 @@ import {
   type AddCommunityDeepLinkPayload,
   listenForDeepLinks,
 } from "@/shared/deep-link";
+import { freezeActiveSpot } from "@/features/communities/launchSpot";
 import { cn } from "@/shared/lib/cn";
 import { BuzzMark } from "@/shared/ui/buzz-logo/BuzzMark";
 import { FlappingBee } from "@/shared/ui/buzz-logo/FlappingBee";
@@ -461,6 +462,7 @@ function CommunityApp({
       if (targetCommunityId === activeCommunityId) return;
       if (activeCommunityId) {
         const route = deriveShellRoute(router.state.location.pathname);
+        freezeActiveSpot();
         saveCommunityDestination(
           activeCommunityId,
           route.selectedView === "channel" && route.selectedChannelId

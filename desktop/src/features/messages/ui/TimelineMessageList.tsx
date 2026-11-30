@@ -50,7 +50,12 @@ export type TimelineVirtualizerApi = {
   isBottomPinned: () => boolean;
   scrollToMessage: (
     messageId: string,
-    options?: { behavior?: ScrollBehavior },
+    options?: {
+      behavior?: ScrollBehavior;
+      /** Defaults to "center". A restore uses "start" plus its row offset. */
+      align?: "start" | "center";
+      offset?: number;
+    },
   ) => boolean;
 };
 
@@ -759,11 +764,14 @@ function VirtualizedTimelineRows({
       settleAtBottom,
       preserveReadingPosition,
       isBottomPinned,
-      scrollToMessage(messageId) {
+      scrollToMessage(messageId, options) {
         cancelBottomSettle();
         const index = messageItemIndexByIdRef.current.get(messageId);
         if (index === undefined) return false;
-        listRef.current?.scrollToIndex(index, { align: "center" });
+        listRef.current?.scrollToIndex(index, {
+          align: options?.align ?? "center",
+          ...(options?.offset !== undefined ? { offset: options.offset } : {}),
+        });
         return true;
       },
     };
