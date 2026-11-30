@@ -43,7 +43,7 @@ export function WorkflowRichTriggerDescription({
         className="h-4 w-4"
         displayName={label}
         fallbackDelayMs={0}
-        shape={isAgent ? "squircle" : "circle"}
+        agent={isAgent}
         size="xs"
         testId="workflow-trigger-author-avatar"
       />

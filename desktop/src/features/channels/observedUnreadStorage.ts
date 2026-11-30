@@ -365,12 +365,13 @@ export function flushObservedUnreadWrite(refs: ObservedUnreadRefs): void {
 export function pruneObservedUnreadByMarkers(
   eventsByChannel: Map<string, Map<string, ObservedUnreadEvent>>,
   latestByChannel: Map<string, number>,
-  getChannelReadAt: (channelId: string) => number | null,
+  getChannelTopReadAt: (channelId: string) => number | null,
   getOwnTimestamp: (contextId: string) => number | null,
 ): boolean {
   let changed = false;
   for (const [channelId, eventsById] of eventsByChannel) {
-    const channelReadAt = getChannelReadAt(channelId);
+    const channelReadAt = getOwnTimestamp(channelId);
+    const channelTopReadAt = getChannelTopReadAt(channelId);
     const toDelete: string[] = [];
     for (const event of eventsById.values()) {
       const readAt = observedUnreadEventReadAt(
@@ -378,6 +379,7 @@ export function pruneObservedUnreadByMarkers(
         channelReadAt,
         (rootId) => getOwnTimestamp(`thread:${rootId}`),
         (messageId) => getOwnTimestamp(`msg:${messageId}`),
+        channelTopReadAt,
       );
       if (readAt !== null && event.createdAt <= readAt) toDelete.push(event.id);
     }

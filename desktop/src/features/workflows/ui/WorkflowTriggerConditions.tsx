@@ -93,7 +93,7 @@ function AuthorConditionSummary({
           className="h-6 w-6"
           displayName={label}
           fallbackDelayMs={0}
-          shape={isAgent ? "squircle" : "circle"}
+          agent={isAgent}
           size="xs"
         />
         {excluded ? <ExclusionStrike /> : null}

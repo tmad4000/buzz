@@ -420,7 +420,7 @@ function AllowlistPicker({
                       <UserAvatar
                         avatarUrl={result.avatarUrl}
                         displayName={formatSearchUserName(result)}
-                        shape={result.isAgent ? "squircle" : "circle"}
+                        agent={result.isAgent}
                         size="xs"
                       />
                       <div className="min-w-0">

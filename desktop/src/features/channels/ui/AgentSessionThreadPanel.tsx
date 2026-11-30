@@ -463,7 +463,7 @@ export function AgentSessionThreadPanel({
           avatarUrl={agentProfile?.avatarUrl ?? null}
           className="size-9"
           label={agentLabel}
-          shape="squircle"
+          agent
           testId="agent-session-agent-avatar"
         />
         <div className="min-w-0 flex-1">

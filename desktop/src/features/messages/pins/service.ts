@@ -1,6 +1,7 @@
 import { relayClient } from "@/shared/api/relayClient";
 import { signRelayEvent } from "@/shared/api/tauri";
-import { PIN_KIND } from "./model";
+import type { RelayEvent } from "@/shared/api/types";
+import { isPinOperation, PIN_KIND } from "./model";
 export async function setMessagePin(
   channel: string,
   id: string,
@@ -37,10 +38,11 @@ export async function setMessagePin(
     "Pin timed out",
     "Could not update pin",
   );
+  return ordered;
 }
 
 export async function fetchPinHistory(channel: string) {
-  const events = [];
+  const events: RelayEvent[] = [];
   let cursor: { until?: number; before_id?: string } = {};
   for (;;) {
     const page = await relayClient.fetchEvents({
@@ -49,7 +51,7 @@ export async function fetchPinHistory(channel: string) {
       limit: 500,
       ...cursor,
     });
-    events.push(...page);
+    events.push(...page.filter(isPinOperation));
     if (page.length < 500) return events;
     const last = [...page]
       .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))

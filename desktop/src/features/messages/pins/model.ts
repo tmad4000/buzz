@@ -29,3 +29,41 @@ export function activePins(
   }
   return [...latest.values()].filter((e) => e.content === "pin");
 }
+
+export type PinGroup = {
+  target: string;
+  /** Signers with an active pin, most recent first. */
+  signers: string[];
+  pinnedAt: number;
+};
+/** One entry per pinned message, newest pin first. */
+export function pinGroups(events: RelayEvent[], channel: string): PinGroup[] {
+  const groups = new Map<string, PinGroup>();
+  for (const pin of activePins(events, channel).sort(
+    (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
+  )) {
+    const target = targetId(pin);
+    if (!target) continue;
+    const group = groups.get(target);
+    if (group) group.signers.push(pin.pubkey);
+    else
+      groups.set(target, {
+        target,
+        signers: [pin.pubkey],
+        pinnedAt: pin.created_at,
+      });
+  }
+  return [...groups.values()];
+}
+/** Kind 40004 also carries channel Page data, which is never a pin. */
+export function isPinOperation(event: RelayEvent): boolean {
+  return event.content === "pin" || event.content === "unpin";
+}
+export function pinPreview(content: string): string {
+  return (
+    content
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\s+/g, " ")
+      .trim() || "Attachment"
+  );
+}

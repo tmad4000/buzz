@@ -66,10 +66,9 @@ function OverviewPerson({
           style={{ zIndex: stackSize - index }}
         >
           <UserAvatar
-            accent={profile?.isAgent === true}
             avatarUrl={profile?.avatarUrl ?? null}
             displayName={label}
-            shape={profile?.isAgent ? "squircle" : "circle"}
+            agent={profile?.isAgent}
             size="sm"
           />
         </span>

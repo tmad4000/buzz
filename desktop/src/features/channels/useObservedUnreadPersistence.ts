@@ -504,11 +504,7 @@ export function useObservedUnreadPersistence(
       if (!currentScope) return;
       const markers = [...new Set(contextIds)].map((contextId) => ({
         contextId,
-        readAt:
-          explicitReadAt?.get(contextId) ??
-          (contextId.startsWith("thread:") || contextId.startsWith("msg:")
-            ? getOwnTimestamp(contextId)
-            : getEffectiveTimestamp(contextId)),
+        readAt: explicitReadAt?.get(contextId) ?? getOwnTimestamp(contextId),
       }));
       if (markers.length === 0) return;
       let pending = pendingMarkersRef.current.get(currentScope);
@@ -519,7 +515,7 @@ export function useObservedUnreadPersistence(
       for (const marker of markers) pending.set(marker.contextId, marker);
       flushPendingMarkers(currentScope);
     },
-    [currentScope, flushPendingMarkers, getEffectiveTimestamp, getOwnTimestamp],
+    [currentScope, flushPendingMarkers, getOwnTimestamp],
   );
 
   // A read-state revision only needs to send the contexts that changed. Native

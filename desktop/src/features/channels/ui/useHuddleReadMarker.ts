@@ -67,7 +67,14 @@ export function useHuddleReadMarker({
   const lastHuddleReadKeyRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    if (!canRead() || !activeChannelId || activeChannelIsMember === false)
+    // Only a live huddle transcript reads on display; opening any other channel
+    // never clears its unread state.
+    if (
+      !isHuddleTranscript ||
+      !canRead() ||
+      !activeChannelId ||
+      activeChannelIsMember === false
+    )
       return;
     const huddleReadKey = hasFlattenedHuddleReplies
       ? `${activeChannelId}:${huddleReadAt}`
@@ -88,6 +95,7 @@ export function useHuddleReadMarker({
     activeChannelIsMember,
     hasFlattenedHuddleReplies,
     huddleReadAt,
+    isHuddleTranscript,
     markChannelRead,
   ]);
 }

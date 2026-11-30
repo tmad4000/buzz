@@ -22,6 +22,8 @@ type ProfileAvatarWithStatusProps = {
   geometry?: ProfileAvatarStatusGeometry;
   iconClassName?: string;
   label: string;
+  /** Agent identity: squircle by default and the agent fallback fill. */
+  agent?: boolean;
   shape?: "circle" | "squircle";
   size: number;
   status?: PresenceStatus;
@@ -57,12 +59,14 @@ export function ProfileAvatarWithStatus({
   geometry = DEFAULT_HOVER_PROFILE_STATUS_GEOMETRY,
   iconClassName,
   label,
-  shape = "circle",
+  agent = false,
+  shape: shapeProp,
   size,
   status,
   statusTestId,
   testId,
 }: ProfileAvatarWithStatusProps) {
+  const shape = shapeProp ?? (agent ? "squircle" : "circle");
   const statusLabel = status ? getPresenceLabel(status) : null;
   const cutout = status
     ? {
@@ -106,6 +110,7 @@ export function ProfileAvatarWithStatus({
       size={size}
     >
       <ProfileAvatar
+        agent={agent}
         avatarUrl={avatarUrl}
         className={cn("h-full w-full", avatarClassName)}
         iconClassName={iconClassName}

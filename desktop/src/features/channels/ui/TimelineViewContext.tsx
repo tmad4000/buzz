@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { TimelineInitiatorView } from "@/features/timeline-initiator/useTimelineInitiator";
+import type { ChannelRead } from "./useChannelRead";
 import type { TimelineMessage } from "@/features/messages/types";
 
 /** Stable per-channel order setting identities. */
@@ -56,6 +57,7 @@ type TimelineView = {
   messagesById?: ReadonlyMap<string, TimelineMessage>;
   openReply?: (message: TimelineMessage) => void;
   loadingReplies?: boolean;
+  channelRead?: ChannelRead;
   onRepliesRevealed?: (messages: TimelineMessage[], rootId?: string) => void;
 };
 export const TimelineViewContext = React.createContext<TimelineView>({

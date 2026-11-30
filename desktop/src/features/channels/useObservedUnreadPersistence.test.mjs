@@ -258,8 +258,10 @@ test("marker prune: thread and channel markers prune covered events; sibling cha
     relay: RELAY,
     isReady: true,
     readStateVersion: 1,
-    getTs: (channelId) => (channelId === "channel-a" ? NOW_S - 5 : null),
-    getOwn: (ctx) => (ctx === "thread:root-a" ? NOW_S - 5 : null),
+    // Replies follow the whole-channel position, never the top-level one.
+    getTs: () => NOW_S + 20,
+    getOwn: (ctx) =>
+      ctx === "thread:root-a" || ctx === "channel-a" ? NOW_S - 5 : null,
     onPruned: () => {
       pruneCount += 1;
     },

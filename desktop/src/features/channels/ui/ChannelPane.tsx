@@ -10,7 +10,6 @@ import { useInitiatorKeyDown } from "@/features/timeline-initiator/useInitiatorK
 import { ChannelTimelineProviders } from "./ChannelTimelineProviders";
 import { InlineChannelThread } from "./InlineChannelThread";
 import type { ThreadSummaryRenderer } from "@/features/messages/ui/TimelineMessageRow";
-import { PinnedBar } from "@/features/messages/pins/PinnedBar";
 import * as React from "react";
 import { LogIn } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -703,19 +702,6 @@ export const ChannelPane = React.memo(function ChannelPane({
             <div className="relative z-30 flex shrink-0 flex-wrap items-center px-5 pb-2">
               {resultsSwitch}
             </div>
-          ) : null}
-          {activeChannel && currentPubkey ? (
-            <PinnedBar
-              key={activeChannel.id}
-              channel={activeChannel.id}
-              pubkey={currentPubkey}
-              onOpen={(id) => {
-                void goChannel(activeChannel.id, {
-                  messageId: id,
-                  force: true,
-                });
-              }}
-            />
           ) : null}
           {!resultsContent &&
           (isHuddleTranscript || flatTimeline) &&

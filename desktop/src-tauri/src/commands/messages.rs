@@ -171,6 +171,7 @@ fn build_search_messages_filter(
     authors: Option<&[String]>,
     since: Option<i64>,
     until: Option<i64>,
+    sort: Option<&str>,
 ) -> serde_json::Value {
     let mut filter = serde_json::Map::new();
     filter.insert(
@@ -205,10 +206,16 @@ fn build_search_messages_filter(
     if let Some(until) = until {
         filter.insert("until".to_string(), serde_json::json!(until));
     }
+    // `buzz-search-sort` bridge extension. The caller gates this on NIP-11;
+    // "newest" is the only order the relay defines besides relevance.
+    if sort == Some("newest") {
+        filter.insert("search_sort".to_string(), serde_json::json!("newest"));
+    }
     serde_json::Value::Object(filter)
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn search_messages(
     q: String,
     limit: Option<u32>,
@@ -216,6 +223,7 @@ pub async fn search_messages(
     authors: Option<Vec<String>>,
     since: Option<i64>,
     until: Option<i64>,
+    sort: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SearchResponse, String> {
     let cap = search_messages_limit(limit);
@@ -226,6 +234,7 @@ pub async fn search_messages(
         authors.as_deref(),
         since,
         until,
+        sort.as_deref(),
     );
 
     let events = query_relay(&state, &[filter]).await?;
@@ -1021,7 +1030,14 @@ pub async fn publish_queued_message(
     event
         .verify()
         .map_err(|e| format!("invalid queued event: {e}"))?;
-    crate::relay::submit_signed_event_at_with_keys(&event, &state, &relay_base, &keys).await?;
+    // Cancels the rate-limit wait and the request together, before the
+    // renderer's own 60s backstop, so no abandoned publication outlives it.
+    tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        crate::relay::submit_signed_event_at_with_keys(&event, &state, &relay_base, &keys),
+    )
+    .await
+    .map_err(|_| "relay unreachable: request timed out".to_string())??;
     Ok(())
 }
 

@@ -52,6 +52,8 @@ export type OutboxRecord = {
   wakes?: Array<{ pubkey: string; replayFloorUnix: number }>;
   accepted?: boolean;
   agentsPrepared?: boolean;
+  /** The relay refused the captured root; derive it from the parent instead. */
+  resolveRoot?: boolean;
   state: "waiting" | "sending" | "failed" | "editing";
   attempts: number;
   nextAttemptAt: number;

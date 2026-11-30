@@ -81,7 +81,9 @@ pub(super) async fn resolve_thread_ref(
             }
         }
     }
-    let root_hex = root.or(reply);
+    // As the relay resolves it: without a `reply` marker the parent is itself
+    // top-level, whatever `root` marker it carries.
+    let root_hex = reply.map(|reply| root.unwrap_or(reply));
 
     let root_eid = match root_hex {
         Some(hex) if hex != parent_event_id => {

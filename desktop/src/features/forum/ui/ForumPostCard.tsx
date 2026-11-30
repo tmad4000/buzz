@@ -6,6 +6,7 @@ import {
   type UserProfileLookup,
 } from "@/features/profile/lib/identity";
 import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
+import { AgentNameLabel } from "@/shared/ui/AgentNameLabel";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
 import type { ForumPost } from "@/shared/api/types";
 import { cn } from "@/shared/lib/cn";
@@ -94,10 +95,9 @@ export function ForumPostCard({
               type="button"
             >
               <UserAvatar
-                accent={authorIsAgent}
                 avatarUrl={avatarUrl}
                 displayName={authorLabel}
-                shape={authorIsAgent ? "squircle" : "circle"}
+                agent={authorIsAgent}
                 size="sm"
               />
               <span className="truncate text-sm font-medium text-foreground hover:underline">
@@ -105,6 +105,7 @@ export function ForumPostCard({
               </span>
             </button>
           </UserProfilePopover>
+          {authorIsAgent ? <AgentNameLabel /> : null}
         </div>
         <span className="text-xs text-muted-foreground">
           {formatRelativeTime(post.createdAt)}

@@ -53,6 +53,7 @@ import { Separator } from "@/shared/ui/separator";
 import { Switch } from "@/shared/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
+import { AgentNameLabel } from "@/shared/ui/AgentNameLabel";
 import { VirtualizedList } from "@/shared/ui/VirtualizedList";
 
 const INBOX_EMPTY_STATE_TITLES: Record<InboxFilter, string> = {
@@ -413,7 +414,7 @@ export function InboxListPane({
                     avatarUrl={item.avatarUrl}
                     className="h-9 w-9"
                     displayName={item.senderLabel}
-                    shape={isSenderAgent ? "squircle" : "circle"}
+                    agent={isSenderAgent}
                     size="md"
                   />
                 </span>
@@ -436,6 +437,7 @@ export function InboxListPane({
                       {item.senderLabel}
                     </span>
                   </UserProfilePopover>
+                  {isSenderAgent ? <AgentNameLabel className="ml-1.5" /> : null}
                 </span>
                 <span
                   className={cn(

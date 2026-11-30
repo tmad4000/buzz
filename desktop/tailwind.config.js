@@ -97,6 +97,10 @@ export default {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
         },
+        "agent-avatar": {
+          DEFAULT: "hsl(var(--agent-avatar))",
+          foreground: "hsl(var(--agent-avatar-foreground))",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",

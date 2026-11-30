@@ -8,7 +8,11 @@ import {
   buildRepliesByRootId,
   collectReplyDescendantIds,
 } from "@/features/channels/lib/subtreeCreatedAt";
+import { maxReadAt } from "@/features/channels/readState/readStateFormat";
 import { computeThreadReplyUnreadCounts } from "@/features/channels/lib/threadReplyUnreadCounts";
+import type { ReplyReadMode } from "@/features/channels/readState/replyReadState";
+import { isBroadcastReply } from "@/features/messages/lib/threading";
+import { useRevealBound } from "@/features/messages/ui/useVisibleThreadReplies";
 import { computeThreadBadgeCounts } from "@/features/channels/lib/threadBadgeCounts";
 import {
   useStableArrayShallow,
@@ -38,6 +42,10 @@ type UseChannelUnreadStateOptions = {
   openThreadMessages?: MainTimelineEntry[];
   openThreadAllMessages?: TimelineMessage[];
   getChannelReadAt: (channelId: string) => number | null;
+  /** Position covering the whole channel, moved only by a deliberate read. */
+  getWholeChannelReadAt: (channelId: string) => number | null;
+  readMode: ReplyReadMode;
+  readStateReady: boolean;
   getMessageReadAt: (messageId: string) => number | null;
   clearChannelUnreadSource: (
     channelId: string,
@@ -71,6 +79,9 @@ export function useChannelUnreadState({
   openThreadMessages,
   openThreadAllMessages,
   getChannelReadAt,
+  getWholeChannelReadAt,
+  readMode,
+  readStateReady,
   getMessageReadAt,
   clearChannelUnreadSource,
   markChannelUnread,
@@ -79,23 +90,30 @@ export function useChannelUnreadState({
   readStateVersion,
 }: UseChannelUnreadStateOptions) {
   const { canRead } = useConversationReadAdmission();
-  // Capture the read frontier as it stood the instant this channel was opened,
-  // BEFORE the mark-read effect (in ChannelScreen) advances it to latest.
-  // Written during render (not in an effect) so the value is read prior to any
-  // effect for this commit — the divider must reflect "what was unread on
-  // open", not the post-open frontier. Keyed per channel and recomputed only
-  // when the channel id changes, never when the frontier advances, or the
-  // divider would vanish the moment the open marks the channel read.
+  // By default the divider follows the live position: nothing moves it except a
+  // deliberate act, which should also clear the divider. In the opt-in
+  // after-seen mode the position creeps forward while reading, so the divider
+  // stays at the position captured when the channel was opened until a
+  // deliberate read. Captured during render, before any effect can advance it.
   const openFrontierRef = React.useRef(new Map<string, number | null>());
-  if (activeChannelId && !openFrontierRef.current.has(activeChannelId)) {
+  if (
+    readStateReady &&
+    activeChannelId &&
+    !openFrontierRef.current.has(activeChannelId)
+  ) {
     openFrontierRef.current.set(
       activeChannelId,
       getChannelReadAt(activeChannelId),
     );
   }
-  const openFrontierSeconds = activeChannelId
-    ? (openFrontierRef.current.get(activeChannelId) ?? null)
-    : null;
+  const openFrontierSeconds = !activeChannelId
+    ? null
+    : readMode === "explicit"
+      ? getChannelReadAt(activeChannelId)
+      : maxReadAt(
+          openFrontierRef.current.get(activeChannelId) ?? null,
+          getWholeChannelReadAt(activeChannelId),
+        );
   // Channels the user manually marked unread this session. A deliberate
   // mark-unread has no meaningful "new" boundary inside the timeline — the
   // open-time snapshot already covers every message — so the pill and divider
@@ -210,6 +228,7 @@ export function useChannelUnreadState({
   // Keyed per channel so the pill/divider survive the mark-read effect.
   // Non-conversational kinds (system rows, job-lifecycle events) are filtered
   // out first so they don't inflate the pill; see isConversationalUnreadKind.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readStateVersion is an intentional recompute trigger
   const { firstUnreadMessageId, unreadCount } = React.useMemo(
     () =>
       computeChannelUnreadMarker(
@@ -217,11 +236,17 @@ export function useChannelUnreadState({
           isConversationalUnreadKind(message.kind),
         ),
         openFrontierSeconds,
-        isActiveChannelForcedUnread || isActiveWelcomeInitialUnreadSuppressed,
+        !readStateReady ||
+          isActiveChannelForcedUnread ||
+          isActiveWelcomeInitialUnreadSuppressed,
         currentPubkey,
+        getMessageReadAt,
       ),
     [
       currentPubkey,
+      getMessageReadAt,
+      readStateReady,
+      readStateVersion,
       isActiveChannelForcedUnread,
       isActiveWelcomeInitialUnreadSuppressed,
       openFrontierSeconds,
@@ -281,20 +306,30 @@ export function useChannelUnreadState({
     };
   }, [openThreadHeadId]);
   // Mark the revealed set read when the thread opens (LP4 v3): only the replies
-  // visible on open are read, never the whole subtree. A reply nested in a
+  // visible on open are read, never the whole subtree, and never one that
+  // arrives afterwards — that needs its own act. In after-seen mode the panel's
+  // dwell observer decides instead. A reply nested in a
   // still-collapsed branch keeps its badge until it too is revealed (the
   // deliberate reversal of #1118's whole-subtree-on-open). Each revealed reply
   // gets its own msg:<id> marker advanced to its createdAt; a NEWER reply
   // re-raises the badge because the predicate is strictly createdAt > read.
+  const revealedAt = useRevealBound(
+    openThreadHeadId,
+    openThreadHeadId,
+    threadMessages.map(({ message }) => message),
+  );
   React.useEffect(() => {
-    if (!canRead() || !openThreadHeadId) return;
-    if (isThreadMuted(openThreadHeadId)) return;
+    if (!canRead() || !openThreadHeadId || revealedAt === null) return;
+    if (readMode !== "explicit" || isThreadMuted(openThreadHeadId)) return;
     for (const entry of threadMessages) {
+      if (entry.message.createdAt > revealedAt) continue;
       markMessageRead(entry.message.id, entry.message.createdAt);
     }
   }, [
     canRead,
     openThreadHeadId,
+    revealedAt,
+    readMode,
     threadMessages,
     markMessageRead,
     isThreadMuted,
@@ -410,9 +445,15 @@ export function useChannelUnreadState({
     (messageId: string): boolean => {
       const message = messageById.get(messageId);
       if (!message) return false;
+      const topLevel =
+        !message.parentId || isBroadcastReply(message.tags ?? []);
+      const marker = maxReadAt(
+        getMessageReadAt(message.id),
+        topLevel && activeChannelId ? getChannelReadAt(activeChannelId) : null,
+      );
       const { firstUnreadReplyId } = computeThreadUnreadMarker(
         [message],
-        getMessageReadAt,
+        () => marker,
         currentPubkey,
         isMsgForcedUnread,
       );
@@ -420,6 +461,8 @@ export function useChannelUnreadState({
     },
     [
       messageById,
+      activeChannelId,
+      getChannelReadAt,
       getMessageReadAt,
       currentPubkey,
       isMsgForcedUnread,
@@ -427,6 +470,16 @@ export function useChannelUnreadState({
       forcedUnreadVersion,
     ],
   );
+
+  /** A deliberate act settled the channel: let the divider catch up. */
+  const releaseDivider = React.useCallback(() => {
+    if (activeChannelId) {
+      openFrontierRef.current.delete(activeChannelId);
+      forcedUnreadRef.current.delete(activeChannelId);
+    }
+    forcedUnreadMsgRef.current.clear();
+    forceUnreadRender();
+  }, [activeChannelId]);
 
   const handleMarkUnread = React.useCallback(() => {
     if (!activeChannelId) return;
@@ -472,6 +525,8 @@ export function useChannelUnreadState({
     (messages: TimelineMessage[], rootId = openThreadHeadId) => {
       if (!canRead() || !rootId || isThreadMuted(rootId)) return;
       for (const message of messages) {
+        // Queued local rows have no relay id to read; never sync one.
+        if (message.pending) continue;
         if (rootId === openThreadHeadId) captureDividerReadState(message.id);
         if ((getMessageReadAt(message.id) ?? 0) < message.createdAt)
           markMessageRead(message.id, message.createdAt);
@@ -548,6 +603,7 @@ export function useChannelUnreadState({
     markRevealedRepliesRead,
     markSidebarRepliesRead,
     openThreadHeadMessage,
+    releaseDivider,
     threadFirstUnreadReplyId,
     threadMessages,
     threadReplyTargetMessage,

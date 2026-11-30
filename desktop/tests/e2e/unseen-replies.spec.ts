@@ -110,11 +110,12 @@ test("unseen summary survives channel opening and clears only on visible reply b
   }
   const panel = page.getByTestId("message-thread-panel");
   // Establish that the later named target, not an unread spacer, is next.
-  // Use the actual visible-body observation path rather than writing markers.
+  // On screen is not read; a click on the reply is.
   for (const id of spacerIds) {
     const spacer = panel.locator(`[data-message-id="${id}"]`);
     await spacer.scrollIntoViewIfNeeded();
     await expect(spacer).toBeInViewport();
+    await spacer.getByTestId("message-body").click();
   }
   await expect(summary.getByTestId("thread-unread-badge")).toHaveCount(0);
   const body = page.getByTestId("message-thread-body");

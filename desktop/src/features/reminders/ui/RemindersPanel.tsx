@@ -198,7 +198,7 @@ function ReminderRow({
               avatarUrl={source.avatarUrl}
               className="h-4 w-4 shrink-0"
               displayName={source.authorLabel}
-              shape={source.isAgent ? "squircle" : "circle"}
+              agent={source.isAgent}
               size="xs"
             />
             <span className="truncate font-medium text-foreground">
@@ -449,7 +449,7 @@ export function ReminderDetailPane({
                 avatarUrl={source.avatarUrl}
                 className="h-6 w-6"
                 displayName={source.authorLabel}
-                shape={source.isAgent ? "squircle" : "circle"}
+                agent={source.isAgent}
                 size="sm"
               />
               <span className="font-medium text-foreground">

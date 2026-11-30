@@ -91,7 +91,7 @@ function ReplyParentContext({
                 avatarUrl={parentAvatarUrl}
                 className="!h-4 !w-4 shrink-0"
                 displayName={parentDisplayName ?? "Parent note author"}
-                shape={parentIsAgent ? "squircle" : "circle"}
+                agent={parentIsAgent}
               />
             </button>
           </UserProfilePopover>
@@ -176,7 +176,7 @@ export function NoteCard({
             avatarUrl={avatarUrl}
             className="!h-9 !w-9 shrink-0"
             displayName={displayName}
-            shape={isAgent ? "squircle" : "circle"}
+            agent={isAgent}
           />
           {isAgent ? (
             <Bot className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-background p-0.5 text-muted-foreground" />
@@ -306,7 +306,7 @@ export function NoteCard({
                     avatarUrl={currentUserAvatarUrl}
                     className="!h-8 !w-8 shrink-0"
                     displayName={currentUserDisplayName}
-                    shape={currentUserProfile?.isAgent ? "squircle" : "circle"}
+                    agent={currentUserProfile?.isAgent}
                   />
                   <span className="max-w-32 truncate text-sm font-medium text-foreground">
                     {currentUserDisplayName}

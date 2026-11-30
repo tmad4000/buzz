@@ -444,7 +444,7 @@ function MessageOption({
         <UserAvatar
           avatarUrl={profile?.avatarUrl ?? null}
           displayName={author}
-          shape={profile?.isAgent === true ? "squircle" : "circle"}
+          agent={profile?.isAgent === true}
           size="sm"
         />
       ) : null}

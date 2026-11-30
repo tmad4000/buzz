@@ -116,6 +116,7 @@ export function resolveHomeBadgeFeedItemReadAt(
   const markers: Array<number | null> = [];
 
   if (item.channelId && !threadRootId) {
+    markers.push(options.getMessageReadAt?.(item.id) ?? null);
     markers.push(options.getChannelReadAt(item.channelId));
   }
   if (threadRootId) {

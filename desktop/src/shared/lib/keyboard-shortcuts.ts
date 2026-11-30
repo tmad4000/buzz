@@ -115,8 +115,8 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     id: "mark-current-read",
     label: "Mark as read",
     description: "Mark the current conversation as read",
-    keys: "Escape",
-    keysWindows: "Escape",
+    keys: "⇧U",
+    keysWindows: "Shift+U",
     category: "Navigation",
   },
   {

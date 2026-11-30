@@ -33,6 +33,27 @@ function fallbackColorClass(displayName: string) {
   return fallbackColorClasses[hash % fallbackColorClasses.length];
 }
 
+export const AGENT_FALLBACK_CLASS =
+  "bg-agent-avatar text-agent-avatar-foreground";
+
+/**
+ * Fallback fill for the no-picture avatar. Agent wins over accent: the
+ * current user's accent and every per-name colour are person colours.
+ */
+export function fallbackClass({
+  agent,
+  accent,
+  displayName,
+}: {
+  agent: boolean;
+  accent: boolean;
+  displayName: string;
+}) {
+  if (agent) return AGENT_FALLBACK_CLASS;
+  if (accent) return "bg-primary text-primary-foreground";
+  return fallbackColorClass(displayName);
+}
+
 type UserAvatarProps = {
   avatarUrl: string | null;
   displayName: string;
@@ -49,6 +70,15 @@ type UserAvatarProps = {
   initialsLabel?: string;
   size?: UserAvatarSize;
   accent?: boolean;
+  /**
+   * The sender is an agent (the caller's existing agent marker: known agent
+   * pubkeys or the profile `isAgent` flag). Agents default to the squircle
+   * shape, and their no-picture fallback uses the single `agent-avatar`
+   * token instead of the per-name colour, so an agent's letter never shares
+   * a colour with a person's. Pictures are unchanged. The non-colour cue is
+   * the separate {@link AgentNameLabel} beside the name.
+   */
+  agent?: boolean;
   shape?: "circle" | "squircle";
   className?: string;
   fallbackDelayMs?: number;
@@ -62,6 +92,7 @@ export function UserAvatar({
   initialsLabel,
   size = "md",
   accent = false,
+  agent = false,
   shape,
   className,
   fallbackDelayMs = 200,
@@ -69,7 +100,7 @@ export function UserAvatar({
   testId,
 }: UserAvatarProps) {
   const initials = getInitials(initialsLabel ?? displayName);
-  const resolvedShape = shape ?? "circle";
+  const resolvedShape = shape ?? (agent ? "squircle" : "circle");
   const shapedAvatarUrl = avatarSourceUrlForShape(avatarUrl, resolvedShape);
   // Animated avatars show their static poster frame until hovered, then play
   // the animation.
@@ -93,6 +124,7 @@ export function UserAvatar({
         !animated && "shadow-xs",
         className,
       )}
+      data-avatar-agent={agent ? "true" : undefined}
       data-avatar-shape={resolvedShape}
       data-testid={testId}
       onMouseEnter={animated ? () => setIsHovered(true) : undefined}
@@ -111,9 +143,7 @@ export function UserAvatar({
       <AvatarFallback
         className={cn(
           "font-semibold",
-          accent
-            ? "bg-primary text-primary-foreground"
-            : fallbackColorClass(displayName),
+          fallbackClass({ agent, accent, displayName }),
         )}
         data-testid={testId ? `${testId}-fallback` : undefined}
         delayMs={fallbackDelayMs}

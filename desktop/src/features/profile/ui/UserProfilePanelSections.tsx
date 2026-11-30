@@ -661,7 +661,7 @@ function ProfileHero({
           iconClassName="h-8 w-8"
           label={displayName}
           plain
-          shape={isBot ? "squircle" : "circle"}
+          agent={isBot}
           testId="user-profile-avatar"
         />
       </MaskedAvatarBadgeFrame>

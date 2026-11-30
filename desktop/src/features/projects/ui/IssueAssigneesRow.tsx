@@ -76,10 +76,9 @@ export function IssueAssigneeFacepile({
             title={`Assigned to ${label}`}
           >
             <UserAvatar
-              accent={profile?.isAgent === true}
               avatarUrl={profile?.avatarUrl ?? null}
               displayName={label}
-              shape={profile?.isAgent ? "squircle" : "circle"}
+              agent={profile?.isAgent}
               size="xs"
             />
           </span>
@@ -233,10 +232,9 @@ export function IssueAssigneesRow({
           (viewer !== null && normalizePubkey(pubkey) === viewer);
         const avatar = (
           <UserAvatar
-            accent={profile?.isAgent === true}
             avatarUrl={profile?.avatarUrl ?? null}
             displayName={label}
-            shape={profile?.isAgent ? "squircle" : "circle"}
+            agent={profile?.isAgent}
             size="xs"
           />
         );
@@ -370,10 +368,9 @@ export function IssueAssigneesRow({
                       type="button"
                     >
                       <UserAvatar
-                        accent={candidate.isAgent}
                         avatarUrl={candidate.avatarUrl}
                         displayName={label}
-                        shape={candidate.isAgent ? "squircle" : "circle"}
+                        agent={candidate.isAgent}
                         size="xs"
                       />
                       <span className="min-w-0 flex-1">

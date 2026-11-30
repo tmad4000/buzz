@@ -68,11 +68,10 @@ export function SystemMessageAvatar({
     );
     const avatar = (
       <UserAvatar
-        accent={isSingleAgent}
         avatarUrl={resolveAvatarUrl(singlePubkey, profiles)}
         className="!h-9 !w-9 shrink-0 text-2xs"
         displayName={actorLabel}
-        shape={isSingleAgent ? "squircle" : "circle"}
+        agent={isSingleAgent}
         testId="system-message-avatar"
       />
     );
@@ -123,18 +122,16 @@ export function SystemMessageAvatar({
       data-testid="system-message-avatar"
     >
       <UserAvatar
-        accent={isActorAgent}
         avatarUrl={resolveAvatarUrl(actorPubkey, profiles)}
         className="!h-7 !w-7 border-2 border-background text-2xs"
         displayName={actorLabel}
-        shape={isActorAgent ? "squircle" : "circle"}
+        agent={isActorAgent}
       />
       <UserAvatar
-        accent={isTargetAgent}
         avatarUrl={resolveAvatarUrl(targetPubkey, profiles)}
         className="!absolute !bottom-0 !right-0 !h-7 !w-7 border-2 border-background text-2xs"
         displayName={targetLabel}
-        shape={isTargetAgent ? "squircle" : "circle"}
+        agent={isTargetAgent}
       />
     </div>
   );
@@ -201,14 +198,13 @@ export function MembershipAvatarStack({
           >
             <span className="block">
               <UserAvatar
-                accent={isAgent}
                 avatarUrl={resolveAvatarUrl(pubkey, profiles)}
                 className={cn(
                   "h-6 w-6 text-2xs",
                   index < visiblePubkeys.length - 1 && "ring-2 ring-background",
                 )}
                 displayName={label}
-                shape={isAgent ? "squircle" : "circle"}
+                agent={isAgent}
                 size="sm"
               />
             </span>

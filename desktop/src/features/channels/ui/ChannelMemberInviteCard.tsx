@@ -206,7 +206,7 @@ export function ChannelMemberInviteCard({
                   <UserAvatar
                     avatarUrl={invitee.avatarUrl ?? null}
                     displayName={formatSearchUserName(invitee)}
-                    shape={invitee.isAgent ? "squircle" : "circle"}
+                    agent={invitee.isAgent}
                     size="xs"
                   />
                   <span className="font-medium">
@@ -298,7 +298,7 @@ export function ChannelMemberInviteCard({
                         <UserAvatar
                           avatarUrl={result.avatarUrl}
                           displayName={formatSearchUserName(result)}
-                          shape={result.isAgent ? "squircle" : "circle"}
+                          agent={result.isAgent}
                           size="xs"
                         />
                         <p className="truncate text-sm font-medium leading-5">

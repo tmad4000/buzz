@@ -207,10 +207,8 @@ export function FeedSection({
                         profiles,
                         preferResolvedSelfLabel: true,
                       })}
-                      shape={
+                      agent={
                         profiles?.[item.pubkey.toLowerCase()]?.isAgent === true
-                          ? "squircle"
-                          : "circle"
                       }
                       size="xs"
                     />

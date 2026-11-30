@@ -399,7 +399,7 @@ function UserProfilePopoverBody({
         className="h-10 w-10"
         iconClassName="h-5 w-5"
         label={displayName}
-        shape={isBotProfile ? "squircle" : "circle"}
+        agent={isBotProfile}
         size={40}
         status={presenceStatus}
         statusTestId="user-profile-popover-presence-badge"

@@ -42,6 +42,7 @@ import { getConfigNudgeAuthorPubkey } from "@/features/messages/ui/configNudgeAu
 import { cn } from "@/shared/lib/cn";
 import { useMeasuredCssVariable } from "@/shared/layout/useMeasuredCssVariable";
 import { normalizePubkey } from "@/shared/lib/pubkey";
+import { AgentNameLabel } from "@/shared/ui/AgentNameLabel";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
 import { useChannelNavigation } from "@/shared/context/ChannelNavigationContext";
 import { parseImetaTags } from "@/shared/ui/markdown/parseImeta";
@@ -60,6 +61,7 @@ import { editMessage } from "@/shared/api/tauri";
 import { hasLinkPreviewSuppression } from "@/features/messages/lib/formatTimelineMessages";
 import { toast } from "sonner";
 import { MessageAgentOwner } from "./MessageAgentOwner";
+import { MessageSendStatus } from "./MessageSendStatus";
 import {
   MessageAuthorText,
   MessageHeaderRow,
@@ -532,7 +534,7 @@ export const MessageRow = React.memo(
           avatarUrl={message.avatarUrl ?? null}
           className="shrink-0"
           displayName={message.author}
-          shape={isAuthorAgent ? "squircle" : "circle"}
+          agent={isAuthorAgent}
           testId="message-avatar"
         />
         {showRespondToIndicator &&
@@ -665,12 +667,7 @@ export const MessageRow = React.memo(
       message.pending || message.edited ? (
         <>
           {message.pending ? (
-            <p
-              className="font-normal text-muted-foreground/70"
-              data-testid="message-send-status"
-            >
-              Sending…
-            </p>
+            <MessageSendStatus messageId={message.id} />
           ) : null}
           {message.edited ? (
             <Tooltip>
@@ -721,6 +718,7 @@ export const MessageRow = React.memo(
         ) : (
           authorNode
         )}
+        {isAuthorAgent ? <AgentNameLabel /> : null}
         {/* Author is not a segment: "Alice 9:53 AM" needs no divider. */}
         <MessageMetaSegments
           segments={[

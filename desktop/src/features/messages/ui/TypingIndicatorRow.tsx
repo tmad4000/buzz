@@ -119,7 +119,7 @@ export function TypingIndicatorRow({
                     iconClassName={
                       isActivityVariant ? "h-2.5 w-2.5" : "h-4 w-4"
                     }
-                    shape={profile?.isAgent ? "squircle" : "circle"}
+                    agent={profile?.isAgent}
                   />
                 </div>
               );

@@ -31,6 +31,10 @@ import { MessageTimelineErrorCard } from "./MessageTimelineErrorCard";
 import { TimelineSkeleton, useTimelineSkeletonRows } from "./TimelineSkeleton";
 import { TimelineMessageList } from "./TimelineMessageList";
 import type { TimelineVirtualizerApi } from "./TimelineMessageList";
+import { MarkChannelReadFooter } from "./MarkChannelReadFooter";
+import { useFirstUnreadIsAbove, useUnreadLanding } from "./useUnreadLanding";
+import { isChannelRow } from "@/features/channels/ui/useChannelRead";
+import { useTimelineView } from "@/features/channels/ui/TimelineViewContext";
 import { useAnchoredScroll } from "./useAnchoredScroll";
 import { useLoadOlderOnScroll } from "./useLoadOlderOnScroll";
 import { useBufferedTimelineMessages } from "./useBufferedTimelineMessages";
@@ -138,9 +142,9 @@ type MessageTimelineProps = {
   targetMessageId?: string | null;
   onTargetReached?: (messageId: string) => void;
   splitThreadPanelOpen?: boolean;
-  /** Event id of the oldest unread top-level message at channel open, or null. */
+  /** Event id of the oldest unread top-level message, or null. */
   firstUnreadMessageId?: string | null;
-  /** Count of unread top-level messages at channel open. */
+  /** Count of unread top-level messages. */
   unreadCount?: number;
   /** Per-thread unread counts keyed by thread root id. */
   threadUnreadCounts?: ReadonlyMap<string, number>;
@@ -557,34 +561,58 @@ const MessageTimelineBase = React.forwardRef<
     [scrollToMessage],
   );
 
-  // The unread pill is a transient, per-open affordance: dismiss it once the
-  // user acts on it (jumps to the oldest unread) or catches up by reaching the
-  // bottom of the timeline. Reset when the channel changes so a freshly opened
-  // channel shows its own pill.
-  const [isUnreadPillDismissed, setIsUnreadPillDismissed] =
-    React.useState(false);
-  // Track whether the pill has been shown at least once this channel visit.
-  // This prevents the dismiss effect from firing on mount (when isAtBottom
-  // initializes as true) before the pill ever renders.
-  const hasShownPillRef = React.useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on channel switch only
-  React.useEffect(() => {
-    setIsUnreadPillDismissed(false);
-    hasShownPillRef.current = false;
-  }, [channelId]);
-  React.useEffect(() => {
-    if (isAtBottom && hasShownPillRef.current) {
-      setIsUnreadPillDismissed(true);
-    }
-  }, [isAtBottom]);
+  // Unread survives scrolling, so the jump stays available for as long as the
+  // first unread message is above the viewport.
+  const { channelRead, mode: timelineMode } = useTimelineView();
+  const isFirstUnreadAbove = useFirstUnreadIsAbove(
+    renderedMessages,
+    firstUnreadMessageId,
+    virtualizerScrollParent,
+    virtualizerRenderVersion,
+  );
+  useUnreadLanding({
+    channelId,
+    channelRead,
+    disabled: targetMessageId !== null || searchActiveMessageId !== null,
+    fetchOlder,
+    firstUnreadMessageId,
+    hasOlderMessages,
+    isFetchingOlder: isFetchingOlder || isHoldingPrepend,
+    isReady:
+      !showTimelineSkeleton &&
+      !isRenderPending &&
+      timelineVirtualizerApi !== null,
+    jumpToMessage: scrollToMessage,
+    scroller: virtualizerScrollParent,
+  });
   const showUnreadPill =
-    !isUnreadPillDismissed &&
-    unreadCount > 0 &&
-    firstUnreadMessageId !== null &&
-    !showTimelineSkeleton;
-  if (showUnreadPill) hasShownPillRef.current = true;
+    isFirstUnreadAbove && unreadCount > 0 && !showTimelineSkeleton;
+  // Loaded replies are not rows here unless the timeline is flat.
+  const newestMessageId = React.useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (timelineMode === "timeline" || isChannelRow(message))
+        return message.id;
+    }
+    return null;
+  }, [messages, timelineMode]);
+  const markRead = unreadCount > 0 ? channelRead?.markRead : undefined;
+  const footers = React.useMemo(
+    () =>
+      markRead && newestMessageId
+        ? {
+            ...messageFooters,
+            [newestMessageId]: (
+              <>
+                {messageFooters?.[newestMessageId]}
+                <MarkChannelReadFooter onMarkRead={markRead} />
+              </>
+            ),
+          }
+        : messageFooters,
+    [markRead, messageFooters, newestMessageId],
+  );
   const handleJumpToOldestUnread = React.useCallback(() => {
-    setIsUnreadPillDismissed(true);
     if (firstUnreadMessageId) {
       jumpToMessage(firstUnreadMessageId);
     }
@@ -731,7 +759,7 @@ const MessageTimelineBase = React.forwardRef<
       isMessageUnreadById={isMessageUnreadById}
       entranceMessageId={entranceMessageId}
       onEntranceMessageComplete={onEntranceMessageComplete}
-      messageFooters={messageFooters}
+      messageFooters={footers}
       mainEntries={renderedMessages === messages ? mainEntries : undefined}
       holdActivityOrder={!isSemanticallyAtBottom}
       leadingContent={virtualizedLeadingContent}
@@ -805,7 +833,10 @@ const MessageTimelineBase = React.forwardRef<
           >
             <UnreadPill
               direction="up"
-              label={unreadCountLabel(unreadCount)}
+              label={unreadCountLabel(
+                unreadCount,
+                channelRead?.hasPosition && !channelRead.reachesPosition,
+              )}
               onClick={handleJumpToOldestUnread}
               testId="message-unread-pill"
             />

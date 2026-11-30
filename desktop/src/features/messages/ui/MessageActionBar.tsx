@@ -3,7 +3,7 @@ import {
   useDeviceOffline,
   offlineNeedsConnection,
 } from "@/shared/api/offlineConnection";
-import { setMessagePin } from "@/features/messages/pins/service";
+import { PinMenuItem } from "@/features/messages/pins/PinMenuItem";
 import {
   BellOff,
   BellRing,
@@ -186,15 +186,11 @@ function MoreActionsMenu({
           }}
         >
           {channelId && !message.pending ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                void setMessagePin(channelId, message.id, true)
-                  .then(() => toast.success("Pinned to channel"))
-                  .catch((e) => toast.error(String(e)));
-              }}
-            >
-              Pin to channel
-            </DropdownMenuItem>
+            <PinMenuItem
+              channel={channelId}
+              disabled={offline}
+              messageId={message.id}
+            />
           ) : null}
           {onEdit ? (
             <DropdownMenuItem

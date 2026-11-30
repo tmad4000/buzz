@@ -247,7 +247,7 @@ export function MessageResultBody({
           <UserAvatar
             avatarUrl={avatarUrl}
             displayName={authorLabel}
-            shape={authorIsAgent ? "squircle" : "circle"}
+            agent={authorIsAgent}
             size="xs"
           />
           {authorLabel}

@@ -383,6 +383,9 @@ fn projections(tx: &Transaction<'_>, scope: &str) -> Result<Vec<ChannelProjectio
         let mut read_at = marker(&markers, &channel).max(marker(&markers, &format!("msg:{id}")));
         if let Some(root) = &root {
             read_at = read_at.max(marker(&markers, &format!("thread:{root}")));
+        } else {
+            // The top-level position never acknowledges a reply.
+            read_at = read_at.max(marker(&markers, &format!("ctop:{channel}")));
         }
         if created <= read_at {
             continue;
@@ -715,6 +718,37 @@ mod tests {
         assert_eq!(p[0].count, 1);
         assert_eq!(p[0].badge_count, 1);
         tx.commit().unwrap();
+    }
+    #[test]
+    fn the_top_level_position_never_covers_replies() {
+        let (_d, mut conn) = db();
+        let tx = conn.transaction().unwrap();
+        let key = scope().key();
+        ensure_scope(&tx, &key).unwrap();
+        for (id, root_id) in [("reply", Some("root".into())), ("top", None)] {
+            upsert_event(
+                &tx,
+                &key,
+                &IngestEvent {
+                    channel_id: "ch".into(),
+                    id: id.into(),
+                    created_at: 10,
+                    root_id,
+                    high_priority: true,
+                    counts_toward_badge: true,
+                    counts_toward_app_badge: true,
+                },
+            )
+            .unwrap();
+        }
+        tx.execute(
+            "INSERT INTO read_markers(scope,context_id,read_at) VALUES(?1,'ctop:ch',20)",
+            params![key],
+        )
+        .unwrap();
+        let p = projections(&tx, &key).unwrap();
+        assert_eq!(p[0].count, 1);
+        assert!(!p[0].top_level_unread);
     }
     #[test]
     fn latest_anchor_survives_without_a_notify_event_and_seed_is_one_shot() {

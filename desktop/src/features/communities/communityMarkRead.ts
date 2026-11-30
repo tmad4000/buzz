@@ -1,3 +1,4 @@
+import { channelReadKey } from "@/features/channels/readState/channelReadFrontier";
 import { READ_STATE_MAX_PLAINTEXT_BYTES } from "@/features/channels/readState/readStateFormat";
 import type { Community } from "@/features/communities/types";
 import { fetchObservedChannels } from "@/features/communities/communityUnreadObserver";
@@ -49,13 +50,14 @@ export function chunkChannelContexts(
   let current: Record<string, number> = {};
 
   for (const channelId of channelIds) {
-    const candidate = { ...current, [channelId]: readAt };
+    const entry = { [channelId]: readAt, [channelReadKey(channelId)]: readAt };
+    const candidate = { ...current, ...entry };
     if (Object.keys(current).length > 0 && blobBytes(candidate) > maxBytes) {
       chunks.push(current);
       if (chunks.length >= maxSlots) {
         return chunks;
       }
-      current = { [channelId]: readAt };
+      current = entry;
       continue;
     }
     current = candidate;

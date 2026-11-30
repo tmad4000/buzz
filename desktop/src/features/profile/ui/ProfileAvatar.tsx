@@ -8,6 +8,7 @@ import { cn } from "@/shared/lib/cn";
 import { getInitials } from "@/shared/lib/initials";
 import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/avatar";
+import { AGENT_FALLBACK_CLASS } from "@/shared/ui/UserAvatar";
 import { Spinner } from "@/shared/ui/spinner";
 
 /**
@@ -39,6 +40,12 @@ type ProfileAvatarProps = {
   iconClassName?: string;
   imageClassName?: string;
   plain?: boolean;
+  /**
+   * Agent identity (the caller's existing agent marker). Defaults the shape
+   * to squircle and gives the no-picture fallback the `agent-avatar` fill
+   * shared with {@link UserAvatar}, instead of the person tint.
+   */
+  agent?: boolean;
   shape?: "circle" | "squircle";
   testId?: string;
   /**
@@ -63,10 +70,12 @@ export function ProfileAvatar({
   iconClassName,
   imageClassName,
   plain = false,
-  shape = "circle",
+  agent = false,
+  shape: shapeProp,
   testId,
   untrusted = false,
 }: ProfileAvatarProps) {
+  const shape = shapeProp ?? (agent ? "squircle" : "circle");
   const initials = getInitials(initialsLabel ?? label);
   const presentation = useAvatarPresentation(avatarUrl);
   const presentedAvatarUrl = presentation?.displayUrl ?? avatarUrl;
@@ -116,6 +125,7 @@ export function ProfileAvatar({
         plain || animated ? "bg-transparent shadow-none" : "bg-primary/20",
         className,
       )}
+      data-avatar-agent={agent ? "true" : undefined}
       data-testid={testId}
       onMouseEnter={animated ? () => setIsHovered(true) : undefined}
       onMouseLeave={animated ? () => setIsHovered(false) : undefined}
@@ -142,8 +152,14 @@ export function ProfileAvatar({
       {shouldShowFallback ? (
         <AvatarFallback
           className={cn(
-            "font-semibold text-primary",
-            plain || animated ? "bg-transparent" : "bg-primary/20",
+            "font-semibold",
+            // The agent fill applies to the no-picture fallback only (also in
+            // the plain hero), so transparent pictures keep today's backdrop.
+            agent && !animated
+              ? AGENT_FALLBACK_CLASS
+              : plain || animated
+                ? "bg-transparent text-primary"
+                : "bg-primary/20 text-primary",
           )}
           data-testid={testId ? `${testId}-fallback` : undefined}
           delayMs={src === undefined ? undefined : 200}

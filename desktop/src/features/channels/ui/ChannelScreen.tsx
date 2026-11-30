@@ -59,7 +59,6 @@ import { buildMessageComposerEditTarget } from "@/features/messages/lib/draftMen
 import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
 import { DeleteMessageConfirmDialog } from "@/features/messages/ui/DeleteMessageConfirmDialog";
 import {
-  getThreadReference,
   isThreadReply,
 } from "@/features/messages/lib/threading";
 import { hasPersistedHydratedChannel } from "@/features/messages/lib/channelHeadCache";
@@ -95,7 +94,7 @@ import { useChannelPanelHistoryState } from "./useChannelPanelHistoryState";
 import { useChannelProfilePanel } from "./useChannelProfilePanel";
 import { useChannelTargetReset } from "./useChannelTargetReset";
 import { getThreadRouteTarget, useChannelRouteTarget } from "./useChannelRouteTarget";
-import { useChannelOpenReadState } from "./useChannelOpenReadState";
+import { useChannelRead } from "./useChannelRead";
 import { useChannelUnreadState } from "./useChannelUnreadState";
 import type { ChannelScreenProps } from "./ChannelScreen.types";
 import { GuardedChannelPane } from "./GuardedChannelPane"; import { useNavigationGuard } from "./useNavigationGuard"; import * as searchForwarding from "./searchTargetForwarding";
@@ -124,6 +123,7 @@ export function ChannelScreen({
     getChannelReadAt,
     getMessageReadAt,
     markMessageRead,
+    getWholeChannelReadAt, readMode, threadReplySeenReady,
     getThreadReplyObservedAt,
     markThreadReplySeen,
     registerContextParents,
@@ -229,24 +229,6 @@ export function ChannelScreen({
   useChannelSubscription(activeChannel);
   const { fetchOlder, hasOlderMessages, historyExhausted, isFetchingOlder } =
     useFetchOlderMessages(activeChannel);
-  const latestActiveMessage = React.useMemo(() => {
-    const messages = messagesQuery.data;
-    if (!messages) return null;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (getThreadReference(messages[index].tags).parentId === null)
-        return messages[index];
-    }
-    return null;
-  }, [messagesQuery.data]);
-  const activeReadAt = latestActiveMessage
-    ? new Date(latestActiveMessage.created_at * 1_000).toISOString()
-    : null;
-  useChannelOpenReadState(
-    activeChannelId,
-    activeChannel?.isMember,
-    activeReadAt,
-  );
-
 
   const {
     activeChannelTitle,
@@ -486,6 +468,7 @@ export function ChannelScreen({
     markRevealedRepliesRead,
     markSidebarRepliesRead,
     openThreadHeadMessage,
+    releaseDivider,
     threadFirstUnreadReplyId,
     threadReplyTargetMessage,
     threadReplyUnreadCounts,
@@ -501,6 +484,7 @@ export function ChannelScreen({
     openThreadAllMessages: threadPanelData.messages,
     clearChannelUnreadSource,
     getChannelReadAt,
+    getWholeChannelReadAt, readMode, readStateReady: threadReplySeenReady,
     getMessageReadAt,
     markChannelUnread,
     markMessageRead,
@@ -513,6 +497,13 @@ export function ChannelScreen({
     timelineMessages: unseenEvidenceMessages, panelMessages: threadPanelData.messages, currentPubkey,
     getSeenAt: getThreadReplyObservedAt, markSeen: markThreadReplySeen,
     markRead: markSidebarRepliesRead, readStateVersion,
+  });
+  const clearUnseenReplies = React.useCallback(() => {
+    for (const [rootId, replies] of unseenReplies) markVisibleReplies(replies, rootId);
+  }, [unseenReplies, markVisibleReplies]);
+  const { channelRead, captureReply } = useChannelRead({
+    activeChannelId, isMember: activeChannel?.isMember, timelineMessages, currentPubkey,
+    historyExhausted, scope: activeCommunity?.relayUrl ?? null, clearReplies: clearUnseenReplies, onActed: releaseDivider,
   });
   const editTargetMessage = React.useMemo(
     () =>
@@ -532,7 +523,7 @@ export function ChannelScreen({
     handleExpandThreadReplies,
     handleOpenThread,
     requireThreadEditResolution,
-    handleSendMessage,
+    handleSendMessage: sendChannelMessage,
     handleSendToChannel,
     handleSendThreadReply,
     handleSendInlineThreadReply,
@@ -843,6 +834,8 @@ export function ChannelScreen({
             checking={unseenEvidence.pending.size > 0} failed={unseenEvidence.failed} onRetry={() => void unseenEvidence.retry()}
             onOpen={(rootId, replyId) => {
               if (!requireThreadEditResolution()) return;
+              // Jumping to a named unseen reply is a deliberate read of that reply alone.
+              markVisibleReplies((unseenReplies.get(rootId) ?? []).filter(({ id }) => id === replyId), rootId);
               handleCloseAgentSession();
               setProfilePanelPubkey(null);
               setChannelManagementOpen(false);
@@ -893,6 +886,7 @@ export function ChannelScreen({
       handleToggleMembers,
       isSinglePanelView,
       isHuddleTranscript,
+      markVisibleReplies,
     ],
   );
   const timelineMessageById = React.useMemo(() => new Map(timelineMessages.map((message) => [message.id, message])), [timelineMessages]);
@@ -914,7 +908,15 @@ export function ChannelScreen({
     setThreadScrollTargetId(message.id);
     setExpandedThreadReplyIds(getThreadRouteTarget(message, timelineMessageById)?.expandedReplyIds ?? new Set());
   }, [handleCloseAgentSession, requireThreadEditResolution, setChannelManagementOpen, setOpenThreadHeadId, setProfilePanelPubkey, timelineMessageById, view.changeMode]);
-  const timelineView = React.useMemo(() => ({ initiator: showResults ? undefined : mainTimelineTargetMessageId && initiator ? { ...initiator, filter: "all" as const } : initiator, mode: view.mode, changeMode: changeChannelView, messagesById: timelineMessageById, loadingReplies: threadRepliesLoading, openReply: openTimelineReply }), [initiator, showResults, mainTimelineTargetMessageId, view.mode, changeChannelView, timelineMessageById, threadRepliesLoading, openTimelineReply]);
+  const timelineView = React.useMemo(() => ({ initiator: showResults ? undefined : mainTimelineTargetMessageId && initiator ? { ...initiator, filter: "all" as const } : initiator, mode: view.mode, changeMode: changeChannelView, messagesById: timelineMessageById, loadingReplies: threadRepliesLoading, openReply: openTimelineReply, channelRead }), [initiator, showResults, mainTimelineTargetMessageId, view.mode, changeChannelView, timelineMessageById, threadRepliesLoading, openTimelineReply, channelRead]);
+  // Replying in the channel is a deliberate read of what was loaded at that moment.
+  const handleSendMessage = React.useCallback<typeof sendChannelMessage>(async (...args) => {
+    const [, , , channelId, threadContext] = args;
+    const acknowledge = threadContext?.parentEventId || (channelId && channelId !== activeChannelId) ? undefined : captureReply();
+    const published = await sendChannelMessage(...args);
+    acknowledge?.();
+    return published;
+  }, [activeChannelId, captureReply, sendChannelMessage]);
   return (
     <TimelineViewContext.Provider value={timelineView}>
     <ResultActionsContext.Provider value={resultActions}>

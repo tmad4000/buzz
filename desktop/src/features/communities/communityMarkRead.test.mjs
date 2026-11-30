@@ -30,7 +30,12 @@ beforeEach(() => {
 test("chunkChannelContexts puts all channels in one blob when they fit", () => {
   const chunks = chunkChannelContexts(["chan-1", "chan-2"], READ_AT, "client");
   assert.equal(chunks.length, 1);
-  assert.deepEqual(chunks[0], { "chan-1": READ_AT, "chan-2": READ_AT });
+  assert.deepEqual(chunks[0], {
+    "chan-1": READ_AT,
+    "cread:chan-1": READ_AT,
+    "chan-2": READ_AT,
+    "cread:chan-2": READ_AT,
+  });
 });
 
 test("chunkChannelContexts splits when the blob exceeds the byte budget", () => {
@@ -38,7 +43,7 @@ test("chunkChannelContexts splits when the blob exceeds the byte budget", () => 
   const chunks = chunkChannelContexts(ids, READ_AT, "client", 512);
   assert.ok(chunks.length > 1);
   const merged = Object.assign({}, ...chunks);
-  assert.equal(Object.keys(merged).length, ids.length);
+  assert.equal(Object.keys(merged).length, ids.length * 2);
   const encoder = new TextEncoder();
   for (const contexts of chunks) {
     const bytes = encoder.encode(
@@ -135,7 +140,12 @@ test("publishCommunityReadState publishes one read-state event covering observed
 
   const blob = JSON.parse(encrypted[0]);
   assert.equal(blob.v, 1);
-  assert.deepEqual(blob.contexts, { "chan-1": READ_AT, "chan-2": READ_AT });
+  assert.deepEqual(blob.contexts, {
+    "chan-1": READ_AT,
+    "cread:chan-1": READ_AT,
+    "chan-2": READ_AT,
+    "cread:chan-2": READ_AT,
+  });
 });
 
 test("publishCommunityReadState skips archived channels and publishes nothing when none remain", async () => {

@@ -1,8 +1,10 @@
+import { ChannelPinnedBar } from "@/features/messages/pins/ChannelPinnedBar";
 import { LogIn, SquareTerminal } from "lucide-react";
 import type * as React from "react";
 
 import { ChannelOrderSetting, useTimelineView } from "./TimelineViewContext";
 import { InitiatorFilterControl } from "@/features/timeline-initiator/InitiatorFilterControl";
+import { ChannelDeliveryControl } from "@/features/channel-delivery/ChannelDeliveryControl";
 import { ChatHeader } from "@/features/chat/ui/ChatHeader";
 import type { EphemeralChannelDisplay } from "@/features/channels/lib/ephemeralChannel";
 import type { ActiveDmHeaderParticipant } from "@/features/channels/useActiveChannelHeader";
@@ -133,6 +135,14 @@ export function ChannelScreenHeader({
   const actions =
     terminalButton || channelActions ? (
       <div className="flex items-center gap-1">
+        {activeChannel?.visibility === "private" ||
+        activeChannel?.channelType === "dm" ? (
+          <ChannelDeliveryControl
+            channelId={activeChannel.id}
+            key={activeChannel.id}
+            currentPubkey={currentPubkey}
+          />
+        ) : null}
         {activeChannel && activeChannel.channelType !== "forum" ? (
           <ChannelOrderSetting />
         ) : null}
@@ -158,6 +168,17 @@ export function ChannelScreenHeader({
           />
         ) : undefined
       }
+      footer={
+        activeChannel &&
+        activeChannel.channelType !== "forum" &&
+        currentPubkey ? (
+          <ChannelPinnedBar
+            key={activeChannel.id}
+            channel={activeChannel.id}
+            pubkey={currentPubkey}
+          />
+        ) : undefined
+      }
       channelType={activeChannel?.channelType}
       description={getChannelDescription(activeChannel)}
       leadingContent={
@@ -180,7 +201,7 @@ export function ChannelScreenHeader({
                 geometry={DM_HEADER_AVATAR_STATUS_GEOMETRY}
                 iconClassName="h-4 w-4"
                 label={activeChannelTitle}
-                shape={activeDmParticipant.isAgent ? "squircle" : "circle"}
+                agent={activeDmParticipant.isAgent}
                 size={DM_HEADER_AVATAR_SIZE}
                 status={activeDmPresenceStatus ?? "offline"}
                 statusTestId="chat-presence-badge"
@@ -266,7 +287,6 @@ function DmHeaderParticipantStack({
             style={{ zIndex: index + 1 }}
           >
             <UserAvatar
-              accent={participant.isAgent === true}
               avatarUrl={participant.avatarUrl}
               className={
                 index < stackItemCount - 1
@@ -274,7 +294,7 @@ function DmHeaderParticipantStack({
                   : "h-8 w-8 text-xs"
               }
               displayName={participant.displayName}
-              shape={participant.isAgent ? "squircle" : "circle"}
+              agent={participant.isAgent}
               size="sm"
             />
           </span>

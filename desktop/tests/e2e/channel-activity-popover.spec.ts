@@ -567,6 +567,7 @@ test.describe("channel activity hover preview", () => {
     await page.goto("/");
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
+    await page.getByTestId("channel-mark-read").click();
     await page.getByRole("button", { name: "Inbox", exact: true }).click();
     await expect(page.getByTestId("home-inbox-list")).toBeVisible();
     await pushMockInboxFeedItems(
@@ -662,7 +663,7 @@ test.describe("channel activity hover preview", () => {
     await expect(page.getByTestId("channel-unread-dot-general")).toBeVisible();
     await expect(page.getByTestId("channel-general")).toHaveCSS(
       "font-weight",
-      "400",
+      "700",
     );
 
     await page.mouse.move(900, 680);
@@ -723,6 +724,7 @@ test.describe("channel activity hover preview", () => {
     const manualUnreadRow = page
       .getByTestId("message-row")
       .filter({ hasText: "Keep this separate timeline message unread." });
+    await page.getByTestId("channel-mark-read").click();
     await manualUnreadRow.hover();
     await page.getByTestId(`more-actions-${manualUnreadMessage.id}`).click();
     await page
@@ -791,6 +793,8 @@ test.describe("channel activity hover preview", () => {
     for (const itemId of topLevelItemIds) {
       const inboxRow = page.getByTestId(`home-inbox-item-${itemId}`);
       await expect(inboxRow).toBeVisible();
+      await inboxRow.hover();
+      await inboxRow.getByRole("button", { name: "Mark as read" }).click();
       await inboxRow.hover();
       await inboxRow.getByRole("button", { name: "Mark unread" }).click();
     }

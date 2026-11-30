@@ -1,3 +1,7 @@
+import {
+  resolveChannelReadAt,
+  resolveChannelTopReadAt,
+} from "@/features/channels/readState/channelReadFrontier";
 import { makeRootIdStore } from "@/features/channels/unreadRootIdStore";
 import {
   forcedUnreadMarker,
@@ -230,7 +234,9 @@ export async function fetchCommunityUnread(args: {
     if (mutedIds.has(channel.id)) continue;
 
     // Compute readAt first so the forced-unread gate can compare against it.
-    const readAt = readState.get(channel.id) ?? null;
+    const own = (context: string) => readState.get(context) ?? null;
+    const readAt = resolveChannelReadAt(channel.id, own);
+    const topReadAt = resolveChannelTopReadAt(channel.id, own);
 
     // Forced-unread lights the dot without a relay fetch, but only if the
     // synced read marker has NOT advanced past the stored baseline. This
@@ -277,7 +283,13 @@ export async function fetchCommunityUnread(args: {
     if (!hasUnread) {
       hasUnread = unreadEvents.some(
         (event) =>
-          isUnreadExternalEvent(event, readState, readAt, normalizedPubkey) &&
+          isUnreadExternalEvent(
+            event,
+            readState,
+            readAt,
+            topReadAt,
+            normalizedPubkey,
+          ) &&
           shouldNotifyForEvent(event, normalizedPubkey, {
             participatedRootIds,
             followedRootIds,
@@ -290,7 +302,13 @@ export async function fetchCommunityUnread(args: {
     }
 
     mentionCount += mentionEvents.filter((event) =>
-      isUnreadExternalEvent(event, readState, readAt, normalizedPubkey),
+      isUnreadExternalEvent(
+        event,
+        readState,
+        readAt,
+        topReadAt,
+        normalizedPubkey,
+      ),
     ).length;
   }
 
@@ -362,6 +380,7 @@ function isUnreadExternalEvent(
   event: RelayEvent,
   readState: ReadonlyMap<string, number>,
   channelReadAt: number | null,
+  channelTopReadAt: number | null,
   normalizedPubkey: string,
 ): boolean {
   if (event.pubkey.toLowerCase() === normalizedPubkey) return false;
@@ -370,7 +389,7 @@ function isUnreadExternalEvent(
     ? null
     : getThreadReference(event.tags).rootId;
   const readAt = maxReadAt(
-    channelReadAt,
+    rootId === null ? channelTopReadAt : channelReadAt,
     readState.get(msgContextKey(event.id)) ?? null,
     rootId === null ? null : (readState.get(`thread:${rootId}`) ?? null),
   );

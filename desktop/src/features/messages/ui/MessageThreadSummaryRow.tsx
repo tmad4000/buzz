@@ -48,7 +48,7 @@ function ParticipantAvatar({
       avatarUrl={participant.avatarUrl}
       className="h-6 w-6 text-2xs"
       displayName={participant.author}
-      shape={participant.isAgent ? "squircle" : "circle"}
+      agent={participant.isAgent}
       size="sm"
       testId={`message-thread-summary-avatar-${index}`}
     />

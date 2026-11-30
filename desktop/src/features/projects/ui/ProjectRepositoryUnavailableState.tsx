@@ -47,10 +47,9 @@ function RepositoryOwnerReference({
       <span className="inline-flex items-center gap-1 align-middle">
         <span aria-hidden="true">
           <UserAvatar
-            accent={ownerIsAgent}
             avatarUrl={ownerAvatarUrl ?? null}
             displayName={ownerName}
-            shape={ownerIsAgent ? "squircle" : "circle"}
+            agent={ownerIsAgent}
             fallbackDelayMs={0}
             size="xs"
             testId="repository-owner-avatar"

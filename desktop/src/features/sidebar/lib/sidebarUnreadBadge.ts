@@ -70,7 +70,9 @@ export function getSidebarUnreadMentionChannelIds({
     const { rootId, parentId } = getThreadReference(item.tags);
     const threadId = isBroadcastReply(item.tags) ? null : (rootId ?? parentId);
     const readAt = maxReadAt(
-      getChannelReadAt(item.channelId),
+      threadId
+        ? getOwnReadAt(item.channelId)
+        : getChannelReadAt(item.channelId),
       getOwnReadAt(`msg:${item.id}`),
       threadId ? getOwnReadAt(`thread:${threadId}`) : null,
     );

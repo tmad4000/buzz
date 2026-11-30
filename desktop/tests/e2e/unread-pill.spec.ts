@@ -86,18 +86,6 @@ async function emitUnreadMessages(
   }
 }
 
-// Scroll the timeline up so the viewport is no longer pinned to the bottom.
-// The pill auto-dismisses once the user reaches the bottom of the timeline, so
-// it only stays rendered while scrolled up. Scrolling part-way (rather than to
-// the very top) keeps real message context on screen instead of the channel's
-// empty-state intro.
-async function scrollTimelineUp(page: import("@playwright/test").Page) {
-  await page.getByTestId("message-timeline").evaluate((el) => {
-    el.scrollTop = Math.floor(el.scrollHeight * 0.35);
-  });
-  await page.waitForTimeout(300);
-}
-
 test.describe("unread pill & divider", () => {
   test("01-unread-pill-visible", async ({ page }) => {
     await installMockBridge(page);
@@ -107,6 +95,7 @@ test.describe("unread pill & divider", () => {
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
     await waitForMockLiveSubscription(page, "general");
+    await page.getByTestId("channel-mark-read").click();
 
     await page.getByTestId("channel-random").click();
     await expect(page.getByTestId("chat-title")).toHaveText("random");
@@ -117,10 +106,9 @@ test.describe("unread pill & divider", () => {
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
 
-    // Scroll up so the unreads sit below the fold: the pill is the
-    // "jump to oldest unread" affordance and only stays on screen while the
-    // user is scrolled away from the bottom of the timeline.
-    await scrollTimelineUp(page);
+    // Opening lands on the oldest unread; the pill returns once it is above.
+    await expect(page.getByTestId("message-unread-divider")).toBeInViewport();
+    await page.getByTestId("message-scroll-to-latest").click();
 
     const pill = page.getByTestId("message-unread-pill");
     await expect(pill).toBeVisible();
@@ -154,6 +142,7 @@ test.describe("unread pill & divider", () => {
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
     await waitForMockLiveSubscription(page, "general");
+    await page.getByTestId("channel-mark-read").click();
 
     await page.getByTestId("channel-random").click();
     await expect(page.getByTestId("chat-title")).toHaveText("random");
@@ -178,6 +167,7 @@ test.describe("unread pill & divider", () => {
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
     await waitForMockLiveSubscription(page, "general");
+    await page.getByTestId("channel-mark-read").click();
 
     await page.getByTestId("channel-random").click();
     await expect(page.getByTestId("chat-title")).toHaveText("random");
@@ -187,8 +177,8 @@ test.describe("unread pill & divider", () => {
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
 
-    // Scroll up so the pill is showing, matching scenario 01's starting state.
-    await scrollTimelineUp(page);
+    await expect(page.getByTestId("message-unread-divider")).toBeInViewport();
+    await page.getByTestId("message-scroll-to-latest").click();
 
     const pill = page.getByTestId("message-unread-pill");
     await expect(pill).toBeVisible();
@@ -209,6 +199,7 @@ test.describe("unread pill & divider", () => {
 
     await page.getByTestId("channel-general").click();
     await expect(page.getByTestId("chat-title")).toHaveText("general");
+    await page.getByTestId("channel-mark-read").click();
 
     // Mark channel unread via context menu on the sidebar item
     await page.getByTestId("channel-general").click({ button: "right" });

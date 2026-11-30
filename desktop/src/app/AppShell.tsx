@@ -19,7 +19,8 @@ import { useBackForwardControls } from "@/app/navigation/useBackForwardControls"
 import { useCommunityNavigationTransitions } from "@/app/useCommunityNavigationTransitions";
 import { useLiveHomeFeedActions } from "@/app/useLiveHomeFeedActions";
 import { useChannelBrowserDialog } from "@/app/useChannelBrowserDialog";
-import { useMarkAsReadShortcuts } from "@/app/useMarkAsReadShortcuts";
+import { useMarkAllReadShortcut } from "@/app/useMarkAllReadShortcut";
+import { useReadChannel } from "@/app/useReadChannel";
 import { useSettingsShortcuts } from "@/app/useSettingsShortcuts";
 import { useAppShellKeyboardShortcuts } from "@/app/useAppShellKeyboardShortcuts";
 import { useAppShellDesktopNotifications } from "@/app/useAppShellDesktopNotifications";
@@ -458,6 +459,16 @@ export function AppShell() {
     threadActivityItems,
     mutedRootIds,
   });
+  const { readChannel, readMode } = useReadChannel({
+    locallyUnreadFeedItems,
+    markChannelRead,
+    scope: {
+      communityId: communitiesHook.activeCommunity?.id,
+      pubkey: identityQuery.data?.pubkey,
+      relayUrl: communitiesHook.activeCommunity?.relayUrl,
+    },
+    undoUnread: feedItemState.undoUnread,
+  });
   const showSidebarUnreadBadges = useFeatureEnabled("sidebarUnreadBadges");
   const sidebarUnreadCounts = React.useMemo(
     () =>
@@ -758,13 +769,7 @@ export function AppShell() {
     onOpenSettings: handleOpenSettings,
     open: isHuddleRoom ? undefined : settingsOpen,
   });
-  useMarkAsReadShortcuts({
-    activeChannelId: activeChannel?.id ?? null,
-    activeChannelLastMessageAt: activeChannel?.lastMessageAt,
-    markAllChannelsRead,
-    markChannelRead,
-    selectedView,
-  });
+  useMarkAllReadShortcut(markAllChannelsRead);
   return (
     <AppOutboxBoundary
       relayUrl={communitiesHook.activeCommunity?.relayUrl}
@@ -781,6 +786,9 @@ export function AppShell() {
         <AppShellProvider
           value={{
             markAllChannelsRead,
+            readMode,
+            readChannel,
+            getWholeChannelReadAt: getOwnReadAt,
             markChannelRead,
             markChannelUnread,
             clearChannelUnreadSource,
@@ -951,7 +959,7 @@ export function AppShell() {
                           onHideDm={handleHideDm}
                           onHuddleEnded={handleHuddleEnded}
                           onMarkAllChannelsRead={markAllChannelsRead}
-                          onMarkChannelRead={markChannelRead}
+                          onMarkChannelRead={readChannel}
                           onMarkChannelUnread={markChannelUnread}
                           onBrowseChannels={handleOpenBrowseChannels}
                           onOpenDm={async ({ pubkeys }) => {

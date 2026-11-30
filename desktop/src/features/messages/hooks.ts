@@ -114,6 +114,25 @@ export function resolveCachedReplyRootId(
   return null;
 }
 
+/**
+ * A loaded parent's own NIP-10 tags are authoritative: the relay derives the
+ * root from them and rejects any other. A captured panel head is only a hint,
+ * because a panel can be opened on a nested reply.
+ */
+export function resolveOutgoingRootId(
+  parentEventId: string | null | undefined,
+  capturedRootId: string | null | undefined,
+  messageCaches: readonly RelayEvent[][],
+): string | null {
+  return (
+    (parentEventId
+      ? resolveCachedReplyRootId(parentEventId, messageCaches)
+      : null) ??
+    capturedRootId ??
+    null
+  );
+}
+
 export function createOptimisticMessage(
   channelId: string,
   content: string,
@@ -622,14 +641,11 @@ export function useSendMessageMutation(
             queryKey: ["thread-replies", effectiveChannel.id],
           })
           .flatMap(([, events]) => (events ? [events] : []));
-        const rootEventId =
-          capturedThreadHeadId ??
-          (parentEventId
-            ? resolveCachedReplyRootId(parentEventId, [
-                cachedMessages,
-                ...threadCaches,
-              ])
-            : null);
+        const rootEventId = resolveOutgoingRootId(
+          parentEventId,
+          capturedThreadHeadId,
+          [cachedMessages, ...threadCaches],
+        );
         return enqueueOutbox(
           {
             channelId: effectiveChannel.id,
@@ -673,14 +689,11 @@ export function useSendMessageMutation(
             queryKey: ["thread-replies", effectiveChannel.id],
           })
           .flatMap(([, events]) => (events ? [events] : []));
-        const suppliedRootEventId =
-          capturedThreadHeadId ??
-          (parentEventId
-            ? resolveCachedReplyRootId(parentEventId, [
-                cachedMessages,
-                ...threadCaches,
-              ])
-            : null);
+        const suppliedRootEventId = resolveOutgoingRootId(
+          parentEventId,
+          capturedThreadHeadId,
+          [cachedMessages, ...threadCaches],
+        );
         const result = await sendChannelMessage(
           effectiveChannel.id,
           content,

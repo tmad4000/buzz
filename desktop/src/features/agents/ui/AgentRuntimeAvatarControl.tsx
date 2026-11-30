@@ -276,7 +276,7 @@ export function AgentRuntimeAvatarControl({
           className="h-full w-full bg-muted shadow-none"
           iconClassName="h-8 w-8"
           label={label}
-          shape="squircle"
+          agent
         />
       ) : (
         <IdentityInitialsAvatar

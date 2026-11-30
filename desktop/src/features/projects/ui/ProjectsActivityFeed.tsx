@@ -412,21 +412,19 @@ function ActivityCard({
                 type="button"
               >
                 <UserAvatar
-                  accent={profile?.isAgent === true}
                   avatarUrl={profile?.avatarUrl ?? null}
                   displayName={actorLabel}
-                  shape={profile?.isAgent ? "squircle" : "circle"}
+                  agent={profile?.isAgent}
                   size={compact ? "xs" : "md"}
                 />
               </button>
             </UserProfilePopover>
           ) : (
             <UserAvatar
-              accent={profile?.isAgent === true}
               avatarUrl={profile?.avatarUrl ?? null}
               className="relative z-10 shrink-0"
               displayName={actorLabel}
-              shape={profile?.isAgent ? "squircle" : "circle"}
+              agent={profile?.isAgent}
               size={compact ? "xs" : "md"}
             />
           )}

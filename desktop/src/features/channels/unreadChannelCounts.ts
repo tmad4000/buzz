@@ -138,8 +138,15 @@ export function observedUnreadEventReadAt(
   channelReadAt: number | null,
   getThreadOwnMarker: (rootId: string) => number | null,
   getMessageOwnMarker: (messageId: string) => number | null = () => null,
+  channelTopReadAt: number | null = null,
 ): number | null {
-  const markers = [channelReadAt, getMessageOwnMarker(event.id)];
+  const markers = [
+    // A top-level position never acknowledges a reply.
+    event.rootId === null
+      ? maxReadAt(channelReadAt, channelTopReadAt)
+      : channelReadAt,
+    getMessageOwnMarker(event.id),
+  ];
 
   if (event.rootId !== null) {
     markers.push(getThreadOwnMarker(event.rootId));

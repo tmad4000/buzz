@@ -677,7 +677,7 @@ export function ProjectsAgentPromptPage({
                         avatarUrl={avatarUrlFor(selectedAgent.pubkey)}
                         className="shrink-0"
                         displayName={selectedAgent.name}
-                        shape="squircle"
+                        agent
                         size="xs"
                       />
                     ) : null}
@@ -704,7 +704,7 @@ export function ProjectsAgentPromptPage({
                           avatarUrl={avatarUrlFor(candidate.pubkey)}
                           className="mr-2 shrink-0"
                           displayName={candidate.name}
-                          shape="squircle"
+                          agent
                           size="xs"
                         />
                         <span className="min-w-0 truncate">

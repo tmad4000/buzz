@@ -258,10 +258,9 @@ export function PullRequestReviewersRow({
                   type="button"
                 >
                   <UserAvatar
-                    accent={candidate.isAgent}
                     avatarUrl={candidate.avatarUrl}
                     displayName={label}
-                    shape={candidate.isAgent ? "squircle" : "circle"}
+                    agent={candidate.isAgent}
                     size="xs"
                   />
                   <span className="min-w-0 flex-1">

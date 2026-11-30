@@ -100,7 +100,7 @@ export function ProjectInboxDetailPane({
                 avatarUrl={authorAvatarUrl}
                 className="shrink-0"
                 displayName={authorLabel}
-                shape={authorIsAgent ? "squircle" : "circle"}
+                agent={authorIsAgent}
                 size="sm"
                 testId="project-inbox-author-avatar"
               />

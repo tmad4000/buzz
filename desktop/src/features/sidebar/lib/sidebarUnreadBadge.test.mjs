@@ -114,7 +114,7 @@ test("mention highlight follows read markers and explicit Inbox state", () => {
     ],
   };
   for (const readAt of [
-    { getChannelReadAt: () => 20 },
+    { getOwnReadAt: (id) => (id === "channel" ? 20 : null) },
     { getOwnReadAt: (id) => (id === "msg:mention" ? 20 : null) },
     { getOwnReadAt: (id) => (id === `thread:${root}` ? 20 : null) },
     { doneIds: new Set(["mention"]) },
@@ -124,6 +124,14 @@ test("mention highlight follows read markers and explicit Inbox state", () => {
       new Set(),
     );
   }
+  assert.deepEqual(
+    getSidebarUnreadMentionChannelIds({
+      ...marked,
+      getChannelReadAt: () => 20,
+    }),
+    new Set(["channel"]),
+    "the top-level position never acknowledges a threaded mention",
+  );
   assert.deepEqual(
     getSidebarUnreadMentionChannelIds({
       ...marked,

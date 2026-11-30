@@ -114,7 +114,7 @@ export function MoreUnreadButton({
                       avatarUrl={preview.avatarUrl}
                       className="ring-2 ring-primary"
                       displayName={preview.label}
-                      shape={preview.isAgent ? "squircle" : "circle"}
+                      agent={preview.isAgent}
                       fallbackDelayMs={0}
                       size="xs"
                       testId={`sidebar-unread-dm-avatar-${preview.channelId}`}

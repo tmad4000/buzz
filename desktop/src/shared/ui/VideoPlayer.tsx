@@ -1805,9 +1805,7 @@ function VideoReviewDialog({
                                   avatarUrl={item.comment.avatarUrl ?? null}
                                   className="h-4 w-4 shadow-none"
                                   displayName={item.comment.author}
-                                  shape={
-                                    item.comment.isAgent ? "squircle" : "circle"
-                                  }
+                                  agent={item.comment.isAgent}
                                   size="xs"
                                 />
                               </button>
@@ -2138,7 +2136,7 @@ function VideoReviewCommentBody({
           avatarUrl={item.comment.avatarUrl ?? null}
           className="h-6 w-6 shadow-none"
           displayName={item.comment.author}
-          shape={item.comment.isAgent ? "squircle" : "circle"}
+          agent={item.comment.isAgent}
           size="xs"
         />
         <p className="truncate text-sm font-semibold text-foreground">

@@ -569,7 +569,7 @@ export function buildInboxItems({
       const unreadItems = (
         channelReadAt !== undefined
           ? uniqueGroupItems.filter((candidate) =>
-              isItemUnread(candidate, channelReadAt),
+              isItemUnread(candidate, channelReadAt, getMessageReadAt),
             )
           : threadReplyItems.length > 0 && getMessageReadAt
             ? threadReplyItems.filter((candidate) =>

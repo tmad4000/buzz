@@ -973,7 +973,7 @@ test.describe("thread unread indicator", () => {
     await expect(page.getByTestId("chat-title")).toHaveText("general");
     await waitForMockLiveSubscription(page, "general");
 
-    // Emit an Alice-authored (non-self) top-level message, read-on-open.
+    // Emit an Alice-authored (non-self) top-level message.
     const message = await emitMockMessage(page, "general", "Toggle me", {
       pubkey: TEST_IDENTITIES.alice.pubkey,
       createdAt: Math.floor(Date.now() / 1000) - 10,
@@ -996,6 +996,9 @@ test.describe("thread unread indicator", () => {
       await moreActions.click();
       await expect(toggle).toHaveCount(1);
     };
+
+    // Opening does not read it; the deliberate Mark read does.
+    await page.getByTestId("channel-mark-read").click();
 
     // Read → the single item reads "Mark unread", and there is exactly one
     // (never both items at once). Clicking it forces the message unread.

@@ -20,7 +20,7 @@ const modules = {
   "@/features/profile/hooks":
     "export const useUsersBatchQuery=()=>globalThis.__threadRetention.profiles;",
   "@/features/messages/ui/useVisibleThreadReplies":
-    "export const useVisibleThreadReplies=()=>{};",
+    "export const useVisibleThreadReplies=()=>{};export const revealBound=()=>0;",
   "@/shared/hooks/use-mobile": "export const useIsMobile=()=>false;",
   "@/features/messages/ui/MessageComposer":
     "export const MessageComposer=()=>null;",

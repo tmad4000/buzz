@@ -37,7 +37,6 @@ export function DirectMessageIntroAvatarStack({
             style={{ zIndex: index + 1 }}
           >
             <UserAvatar
-              accent={participant.isAgent === true}
               avatarUrl={participant.avatarUrl}
               className={
                 index < stackItemCount - 1
@@ -45,7 +44,7 @@ export function DirectMessageIntroAvatarStack({
                   : "h-[60px] w-[60px] text-base"
               }
               displayName={participant.displayName}
-              shape={participant.isAgent ? "squircle" : "circle"}
+              agent={participant.isAgent}
               size="md"
             />
           </span>

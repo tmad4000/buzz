@@ -483,7 +483,7 @@ function ParticipantAvatar({
         label={participant.displayName}
         initialsLabel={participant.initialsLabel}
         className="h-full w-full border-2 border-black text-2xs"
-        shape={participant.isAgent ? "squircle" : "circle"}
+        agent={participant.isAgent}
       />
     </span>
   );

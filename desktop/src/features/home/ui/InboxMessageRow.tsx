@@ -21,6 +21,7 @@ import { cn } from "@/shared/lib/cn";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { hasLinkPreviewSuppression } from "@/features/messages/lib/formatTimelineMessages";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
+import { AgentNameLabel } from "@/shared/ui/AgentNameLabel";
 import type { VideoReviewContext } from "@/shared/ui/VideoPlayer";
 import { VideoReviewCommentMarkdown } from "@/shared/ui/VideoReviewCommentMarkdown";
 import { parseImetaTags } from "@/shared/ui/markdown/parseImeta";
@@ -106,7 +107,9 @@ export function InboxMessageRow({
     },
     [agentPubkeys, knownAgentPubkeys],
   );
-  const isAuthorAgent = isKnownAgentPubkey(message.authorPubkey);
+  // Same rule as MessageRow: known agent pubkeys plus the row's own flag.
+  const isAuthorAgent =
+    message.isAgent === true || isKnownAgentPubkey(message.authorPubkey);
   const profileRole = isAuthorAgent ? "bot" : undefined;
   const hoverTimestampLabel = formatTimeWithoutDayPeriod(
     message.timeLabel ?? message.fullTimestampLabel,
@@ -206,11 +209,10 @@ export function InboxMessageRow({
             >
               <span className="inline-flex shrink-0">
                 <UserAvatar
-                  accent={isAuthorAgent}
                   avatarUrl={message.avatarUrl}
                   className="h-9 w-9 shrink-0"
                   displayName={message.authorLabel}
-                  shape={isAuthorAgent ? "squircle" : "circle"}
+                  agent={isAuthorAgent}
                   size="md"
                 />
               </span>
@@ -237,6 +239,7 @@ export function InboxMessageRow({
                   {message.authorLabel}
                 </span>
               </UserProfilePopover>
+              {isAuthorAgent ? <AgentNameLabel /> : null}
               {message.isAgent ? (
                 <>
                   <MessageAgentOwner

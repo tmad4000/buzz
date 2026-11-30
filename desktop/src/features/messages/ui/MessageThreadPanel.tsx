@@ -10,7 +10,10 @@ import {
   useThreadReplyRenderWindow,
   useThreadRowWindow,
 } from "./useThreadRowWindow";
-import { useVisibleThreadReplies } from "./useVisibleThreadReplies";
+import {
+  useRevealBound,
+  useVisibleThreadReplies,
+} from "./useVisibleThreadReplies";
 import { ThreadWindowRange } from "./ThreadWindowRange";
 import { useThreadDisplayPolicy } from "./useThreadDisplayPolicy";
 import { sidebarVisualMessage } from "@/features/messages/lib/unreadSidebar";
@@ -210,7 +213,8 @@ export function MessageThreadPanel({
     currentPubkey,
     `${channelId}:${threadHeadId}`,
   );
-  const { getThreadReplyObservedAt, threadReplySeenReady } = useAppShell();
+  const { getThreadReplyObservedAt, threadReplySeenReady, readMode } =
+    useAppShell();
   const opening = useSidebarOpening({
     enabled: useOpeningDefaults,
     scope: `${channelId}:${currentPubkey}:${threadHeadId}`,
@@ -386,12 +390,22 @@ export function MessageThreadPanel({
       runProjection.runs,
     ],
   );
+  const paintedRows = React.useMemo(
+    () => deferredThreadReplies.map((entry) => entry.message),
+    [deferredThreadReplies],
+  );
+  const revealedAt = useRevealBound(
+    threadHeadId ? `${channelId}:${currentPubkey}:${threadHeadId}` : null,
+    threadHeadId,
+    visibleReadRows,
+  );
   useVisibleThreadReplies(
     threadBodyRef,
     visibleReadRows,
     onSidebarRepliesRevealed,
     threadHeadId ?? "",
     `${channelId}:${currentPubkey}:${threadHeadId}`,
+    { mode: readMode, revealedAt, painted: paintedRows },
   );
   React.useLayoutEffect(() => {
     if (scrollTargetIsVisibleReply && collapsedThreadHeadId === threadHeadId) {
@@ -1067,7 +1081,10 @@ export function MessageThreadPanel({
               isSending={isSending}
               onCancelEdit={onCancelEdit}
               onCancelReply={composerReplyTarget ? onCancelReply : undefined}
-              onCaptureSendContext={onCaptureSendContext}
+              onCaptureSendContext={() => {
+                onSidebarRepliesRevealed?.(visibleReadRows);
+                return onCaptureSendContext();
+              }}
               threadRoutingEntries={
                 isHuddleTranscript ? undefined : nestedRoutingEntries
               }

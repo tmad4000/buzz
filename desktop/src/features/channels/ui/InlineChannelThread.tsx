@@ -25,7 +25,11 @@ import { MessageThreadSummaryRow } from "@/features/messages/ui/MessageThreadSum
 import { ThreadRepliesErrorCard } from "@/features/messages/ui/MessageThreadReplyState";
 import { useInlineAutoExpansion } from "@/features/messages/ui/InlineAutoExpansion";
 import { useInlineThreadData } from "@/features/messages/ui/useInlineThreadData";
-import { useVisibleThreadReplies } from "@/features/messages/ui/useVisibleThreadReplies";
+import { useAppShell } from "@/app/AppShellContext";
+import {
+  revealBound,
+  useVisibleThreadReplies,
+} from "@/features/messages/ui/useVisibleThreadReplies";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import type { Channel, RespondToMode } from "@/shared/api/types";
 export type InlineChannelThreadProps = {
@@ -162,8 +166,19 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
     snapshot,
   ]);
   const [focusReply, setFocusReply] = React.useState(false);
+  // Auto-expansion and remembered expansion are not deliberate reveals.
+  const [revealedAt, setRevealedAt] = React.useState<number | null>(null);
+  const reveal = () =>
+    setRevealedAt(
+      revealBound(
+        data.thread.entries.map(({ message }) => message),
+        summary.lastReplyAt,
+      ),
+    );
   const toggle = () => {
     const next = !expanded;
+    if (next) reveal();
+    else setRevealedAt(null);
     const persisted = saveThreadExpansion(
       storageKey,
       new Map([[root.id, next]]),
@@ -228,6 +243,8 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
             {...props}
             data={data}
             focusReply={focusReply}
+            revealedAt={revealedAt}
+            onReveal={reveal}
             scope={auto.scope}
             previewTarget={
               choice === undefined ? auto.answerTargets.get(root.id) : undefined
@@ -254,12 +271,16 @@ function InlineThreadContent({
   scope,
   previewTarget,
   focusReply,
+  revealedAt,
+  onReveal,
 }: Props & {
   storageKey: string;
   data: ReturnType<typeof useInlineThreadData>;
   scope: string;
   previewTarget?: string;
   focusReply: boolean;
+  revealedAt: number | null;
+  onReveal: () => void;
 }) {
   const { query, thread, combinedProfiles, canonicalRoot } = data;
   const nestedRoutingEntries = React.useMemo(
@@ -296,6 +317,7 @@ function InlineThreadContent({
     () => entries.map((entry) => entry.message),
     [entries],
   );
+  const { readMode } = useAppShell();
   const region = React.useRef<HTMLDivElement>(null);
   useVisibleThreadReplies(
     region,
@@ -303,6 +325,7 @@ function InlineThreadContent({
     onRepliesRevealed,
     canonicalRoot,
     `${scope}:${root.id}`,
+    { mode: readMode, revealedAt },
   );
   const more = thread.entries.length > entries.length || query.hasNextPage;
   return (
@@ -325,7 +348,10 @@ function InlineThreadContent({
           className="mx-3 my-2 text-sm text-primary"
           aria-expanded="false"
           data-thread-head-id={root.id}
-          onClick={() => thread.setExpanded(root.id, true)}
+          onClick={() => {
+            onReveal();
+            thread.setExpanded(root.id, true);
+          }}
         >
           Show replies
         </button>
@@ -361,7 +387,10 @@ function InlineThreadContent({
                   data-testid="inline-branch-toggle"
                   data-thread-head-id={message.id}
                   className="ml-12 flex min-h-7 items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => thread.toggle(message)}
+                  onClick={() => {
+                    if (!open) onReveal();
+                    thread.toggle(message);
+                  }}
                 >
                   {open ? (
                     <ChevronDown className="size-3" aria-hidden />
@@ -385,6 +414,7 @@ function InlineThreadContent({
           className="mx-3 my-2 text-sm font-medium text-primary hover:underline"
           disabled={query.isFetchingNextPage}
           onClick={() => {
+            onReveal();
             setShowAll(true);
             setExtra((value) => value + 20);
             if (
@@ -450,11 +480,14 @@ function InlineThreadContent({
         threadRoutingEntries={nestedRoutingEntries}
         threadRoutingScope={{ headId: root.id, rootEventId: canonicalRoot }}
         onCancelReply={() => setReplyTarget(null)}
-        onCaptureSendContext={() => ({
-          parentEventId: replyTarget?.id ?? root.id,
-          threadHeadId: canonicalRoot,
-          localSendOrigin: thread.captureOwnSendOrigin(),
-        })}
+        onCaptureSendContext={() => {
+          onRepliesRevealed?.(rows, canonicalRoot);
+          return {
+            parentEventId: replyTarget?.id ?? root.id,
+            threadHeadId: canonicalRoot,
+            localSendOrigin: thread.captureOwnSendOrigin(),
+          };
+        }}
         onSend={async (...args) => {
           await onSend(...args);
           setReplyTarget((current) =>

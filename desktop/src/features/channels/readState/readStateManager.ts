@@ -22,6 +22,14 @@ import {
   slotIdKey,
 } from "@/features/channels/readState/readStateIdentity";
 import {
+  channelReadKey,
+  channelTopReadKey,
+  isChannelContext,
+  NEVER_READ,
+  resolveChannelReadAt,
+  resolveChannelTopReadAt,
+} from "@/features/channels/readState/channelReadFrontier";
+import {
   readStoredReadState,
   writeStoredReadState,
 } from "@/features/channels/readState/readStateStorage";
@@ -30,6 +38,8 @@ import { truncatePubkey } from "@/shared/lib/pubkey";
 
 const PUBLISH_DEBOUNCE_MS = 5_000;
 const LOCAL_PERSIST_MAX_WAIT_MS = 1_000;
+const ADOPTION_RETRY_MIN_MS = 30_000;
+const ADOPTION_RETRY_MAX_MS = 10 * 60_000;
 /** How many of our own just-published event ids to remember so the live
  * subscription can drop their relay echoes before the nip44 decrypt. A
  * publish cycle emits at most a handful of slot events; 64 is generous. */
@@ -56,12 +66,15 @@ export function resolveEffectiveTimestamp(args: {
   parentResolver: ContextParentResolver | null;
 }): number | null {
   const { effectiveState, contextId, parentResolver } = args;
-  const own = effectiveState.get(contextId) ?? null;
+  const ownMarker = (key: string) => effectiveState.get(key) ?? null;
+  if (isChannelContext(contextId))
+    return resolveChannelTopReadAt(contextId, ownMarker);
+  const own = ownMarker(contextId);
 
   const parentId = parentResolver?.(contextId) ?? null;
   if (parentId === null) return own;
 
-  const parent = effectiveState.get(parentId) ?? null;
+  const parent = resolveChannelReadAt(parentId, ownMarker);
   if (parent === null) return own;
   if (own === null) return parent;
   return Math.max(own, parent);
@@ -286,6 +299,10 @@ export class ReadStateManager {
   private contextSourceCreatedAt = new Map<string, number>();
   private pendingSyncedAdvances = new Set<string>();
   private destroyed = false;
+  private adoptionIds: string[] = [];
+  private adoptionTimer: number | null = null;
+  private adoptionRunning = false;
+  private adoptionRetryMs = ADOPTION_RETRY_MIN_MS;
   private parentResolver: ContextParentResolver | null = null;
   /** Event ids we published ourselves; used to skip decrypting their echoes. */
   private recentlyPublishedIds = new Set<string>();
@@ -331,7 +348,89 @@ export class ReadStateManager {
     this.notifyListeners();
   }
 
+  /**
+   * Advance a marker. A channel context is a deliberate read of the whole
+   * channel: the explicit key is authoritative here, and the legacy key keeps
+   * older devices in step.
+   */
   markContextRead(contextId: string, unixTimestamp: number): void {
+    if (!isChannelContext(contextId)) {
+      this.advancePublished(contextId, unixTimestamp);
+      return;
+    }
+    const readAt = Math.max(
+      unixTimestamp,
+      this.getOwnTimestamp(contextId) ?? 0,
+    );
+    this.advancePublished(channelReadKey(contextId), readAt);
+    this.advancePublished(contextId, readAt);
+  }
+
+  /** Advance the top-level position only; replies keep their own state. */
+  markChannelTopRead(channelId: string, unixTimestamp: number): void {
+    this.advancePublished(channelTopReadKey(channelId), unixTimestamp);
+    // Before adoption the legacy key is still this channel's baseline, and it
+    // would fold over replies here.
+    if (this.effectiveState.has(channelReadKey(channelId)))
+      this.advancePublished(channelId, unixTimestamp);
+  }
+
+  /**
+   * Freeze each channel's starting position under its deliberate key. Runs only
+   * after a complete fetch, so a position another device already adopted always
+   * wins over a legacy marker that device's older peers advanced on open.
+   */
+  adoptChannels(channelIds: readonly string[]): void {
+    this.adoptionIds = [...channelIds];
+    if (this.adoptionTimer !== null || this.adoptionRunning) return;
+    void this.runAdoption();
+  }
+
+  private async runAdoption(): Promise<void> {
+    const pending = () =>
+      this.adoptionIds.filter(
+        (id) => !this.effectiveState.has(channelReadKey(id)),
+      );
+    if (this.destroyed || pending().length === 0) return;
+    this.adoptionRunning = true;
+    try {
+      await this.mergeEvents(
+        await this.relayClient.fetchEvents({
+          kinds: [KIND_READ_STATE],
+          authors: [this.pubkey],
+          "#t": ["read-state"],
+          limit: READ_STATE_FETCH_LIMIT,
+        }),
+      );
+    } catch (error) {
+      console.debug("[ReadStateManager] adoption fetch failed:", error);
+      if (!this.destroyed) {
+        this.adoptionTimer = window.setTimeout(() => {
+          this.adoptionTimer = null;
+          void this.runAdoption();
+        }, this.adoptionRetryMs);
+        this.adoptionRetryMs = Math.min(
+          this.adoptionRetryMs * 2,
+          ADOPTION_RETRY_MAX_MS,
+        );
+      }
+      return;
+    } finally {
+      this.adoptionRunning = false;
+    }
+    if (this.destroyed) return;
+    this.adoptionRetryMs = ADOPTION_RETRY_MIN_MS;
+    for (const id of pending()) {
+      const key = channelReadKey(id);
+      this.effectiveState.set(key, this.effectiveState.get(id) ?? NEVER_READ);
+      this.publishableContextIds.add(key);
+    }
+    this.persistLocalState();
+    this.notifyListeners();
+    this.schedulePublish();
+  }
+
+  private advancePublished(contextId: string, unixTimestamp: number): void {
     this.advanceContext(contextId, unixTimestamp, { publishable: true });
     this.contextSourceCreatedAt.set(
       contextId,
@@ -389,7 +488,12 @@ export class ReadStateManager {
    * it for a background channel's thread would borrow the wrong channel marker.
    */
   getOwnTimestamp(contextId: string): number | null {
-    return this.effectiveState.get(contextId) ?? null;
+    const own = (key: string) => this.effectiveState.get(key) ?? null;
+    // A channel's own position covers its replies too; the top-level-only
+    // position is reported by getEffectiveTimestamp.
+    return isChannelContext(contextId)
+      ? resolveChannelReadAt(contextId, own)
+      : own(contextId);
   }
 
   /**
@@ -416,6 +520,7 @@ export class ReadStateManager {
       this.handleVisibilityChange,
     );
     this.flushLocalState();
+    if (this.adoptionTimer !== null) window.clearTimeout(this.adoptionTimer);
 
     // Flush any pending relay publish immediately
     if (this.debounceTimer !== null) {

@@ -25,6 +25,7 @@ import test from "node:test";
 import {
   createOptimisticMessage,
   resolveCachedReplyRootId,
+  resolveOutgoingRootId,
   resolveEffectiveChannel,
   resolveSendChannel,
   resolveThreadReplyTarget,
@@ -376,4 +377,20 @@ test("optimistic construction omits incompatible previews while preserving body 
   assert.ok(!message.tags.some((tag) => tag[3] === bad[3]));
   assert.ok(message.tags.some((tag) => tag[3] === good[3]));
   assert.ok(message.tags.some((tag) => tag[0] === "emoji"));
+});
+
+test("a nested panel head never overrides the loaded parent's own root", () => {
+  const parent = {
+    id: "nested",
+    tags: [
+      ["e", "true-root", "", "root"],
+      ["e", "above", "", "reply"],
+    ],
+  };
+  assert.equal(
+    resolveOutgoingRootId("nested", "nested", [[parent]]),
+    "true-root",
+  );
+  assert.equal(resolveOutgoingRootId("absent", "head", [[parent]]), "head");
+  assert.equal(resolveOutgoingRootId(null, null, [[parent]]), null);
 });

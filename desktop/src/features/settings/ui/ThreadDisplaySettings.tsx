@@ -7,6 +7,12 @@ import {
   type ThreadDisplayPolicy,
   type ThreadDisplayMode,
 } from "@/features/messages/lib/threadDisplayPolicy";
+import {
+  replyReadModeKey,
+  type ReplyReadMode,
+} from "@/features/channels/readState/replyReadState";
+import { useReplyReadMode } from "@/features/channels/readState/useReplyReadMode";
+import { useCommunities } from "@/features/communities/useCommunities";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { SettingsOptionGroup, SettingsOptionRow } from "./SettingsOptionGroup";
 const options = [
@@ -22,7 +28,57 @@ export function ThreadDisplaySettings({
   const community = React.useMemo(loadActiveCommunityId, []);
   const storageKey = threadDisplayKey(community, currentPubkey);
   return (
-    <ScopedThreadDisplaySettings key={storageKey} storageKey={storageKey} />
+    <>
+      <ScopedThreadDisplaySettings key={storageKey} storageKey={storageKey} />
+      <ReadModeSettings currentPubkey={currentPubkey} />
+    </>
+  );
+}
+const readModes = [
+  { value: "explicit", label: "When I act on it" },
+  { value: "after-seen", label: "When I've seen it" },
+] as const;
+function ReadModeSettings({ currentPubkey }: { currentPubkey?: string }) {
+  const { activeCommunity } = useCommunities();
+  const { mode, save } = useReplyReadMode(
+    replyReadModeKey({
+      communityId: activeCommunity?.id,
+      pubkey: currentPubkey,
+      relayUrl: activeCommunity?.relayUrl,
+    }),
+  );
+  const [failed, setFailed] = React.useState(false);
+  return (
+    <SettingsOptionGroup title="Unread" data-testid="read-mode-settings">
+      <SettingsOptionRow>
+        <p className="text-sm font-medium">Clear unread</p>
+        <SegmentedControl<ReplyReadMode>
+          className="w-80 max-w-full"
+          legend="Clear unread"
+          optionTestIdPrefix="read-mode"
+          testId="read-mode"
+          options={readModes}
+          value={mode}
+          onValueChange={(next) => setFailed(!save(next))}
+        />
+      </SettingsOptionRow>
+      <SettingsOptionRow>
+        <p className="text-sm text-muted-foreground">
+          {mode === "explicit"
+            ? "Opening a channel or scrolling never clears unread. Mark read, Shift+U or replying does."
+            : "Messages clear after a second on screen, never past what you have seen."}{" "}
+          Only for this identity and community on this device. What you have
+          read is private and synced.
+        </p>
+      </SettingsOptionRow>
+      {failed ? (
+        <SettingsOptionRow>
+          <p role="status" className="text-sm text-muted-foreground">
+            This choice could not be saved.
+          </p>
+        </SettingsOptionRow>
+      ) : null}
+    </SettingsOptionGroup>
   );
 }
 function ScopedThreadDisplaySettings({ storageKey }: { storageKey: string }) {

@@ -745,7 +745,7 @@ export function AgentCreationPreview({
             ) : (
               <ProfileAvatar
                 avatarUrl={avatarUrl}
-                shape="squircle"
+                agent
                 className={cn(
                   "h-full w-full",
                   isCompact ? "text-base" : "text-4xl",
@@ -957,7 +957,7 @@ export function AgentCreationPreview({
                   ) : (
                     <ProfileAvatar
                       avatarUrl={avatarUrl}
-                      shape="squircle"
+                      agent
                       className={cn(
                         "h-full w-full transition-shadow duration-150",
                         isCompact ? "text-base" : "text-4xl",

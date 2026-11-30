@@ -14,6 +14,11 @@ import {
   recordObservedUnreadEvent,
   type ObservedUnreadEvent,
 } from "@/features/channels/unreadChannelCounts";
+import {
+  channelOfFrontierKey,
+  channelTopReadKey,
+  isWholeChannelReadKey,
+} from "@/features/channels/readState/channelReadFrontier";
 import { useReadState } from "@/features/channels/readState/useReadState";
 import {
   forcedUnreadStore,
@@ -148,6 +153,8 @@ export function useUnreadChannels(
     getEffectiveTimestamp,
     isReady: isReadStateReady,
     markContextRead,
+    markChannelTopRead,
+    adoptChannels,
     drainSyncedAdvances,
     registerContextParents,
     readStateVersion,
@@ -267,12 +274,16 @@ export function useUnreadChannels(
   // biome-ignore lint/correctness/useExhaustiveDependencies: readStateVersion is the intentional drain trigger
   React.useEffect(() => {
     const advanced = drainSyncedAdvances();
-    observedPersistence.syncMarkers(advanced);
+    const contexts = new Set(advanced);
     let anyNew = false;
-    for (const channelId of advanced) {
+    for (const context of advanced) {
+      const channelId = channelOfFrontierKey(context);
+      if (channelId === null) continue;
+      contexts.add(channelId);
+      // Only a deliberate read elsewhere clears a manual mark-unread; an older
+      // device merely opening the channel does not.
       if (
-        !channelId.startsWith("thread:") &&
-        !channelId.startsWith("msg:") &&
+        isWholeChannelReadKey(context) &&
         Object.hasOwn(forcedUnreadRef.current, channelId)
       ) {
         delete forcedUnreadRef.current[channelId];
@@ -283,6 +294,7 @@ export function useUnreadChannels(
       if (pubkey) forcedUnreadStore.write(pubkey, forcedUnreadRef.current);
       bumpLatestVersion();
     }
+    observedPersistence.syncMarkers(contexts);
   }, [readStateVersion, drainSyncedAdvances, observedPersistence, pubkey]);
 
   const followedMembershipRef = React.useRef(new Set<string>());
@@ -314,9 +326,9 @@ export function useUnreadChannels(
   );
   const currentActivityScope = activityPersistence.currentScope;
 
-  // `topLevelOnly`: passive channel-open path (NIP-RS Option 1) — marker lands at newest
-  // top-level msg without folding observed replies; leaves refs intact so the dot persists
-  // until an explicit mark-read. Explicit reads omit this flag and clear the refs.
+  // `topLevelOnly`: acknowledges top-level messages up to `readAt` and nothing
+  // else — replies and later arrivals keep their own state. A deliberate read of
+  // the whole channel omits this flag and also covers observed replies.
   const markChannelRead = React.useCallback(
     (
       channelId: string,
@@ -348,6 +360,12 @@ export function useUnreadChannels(
         observedLatest,
       );
       if (markAt === null) return;
+      if (topLevelOnly) {
+        markChannelTopRead(channelId, markAt);
+        const key = channelTopReadKey(channelId);
+        observedPersistence.syncMarkers([key], new Map([[key, markAt]]));
+        return;
+      }
       markContextRead(channelId, markAt);
       observedPersistence.syncMarkers(
         [channelId],
@@ -361,7 +379,7 @@ export function useUnreadChannels(
         bumpLatestVersion();
       }
     },
-    [markContextRead, observedPersistence, pubkey],
+    [markChannelTopRead, markContextRead, observedPersistence, pubkey],
   );
 
   const { clearChannelUnreadSource, markChannelUnread } =
@@ -623,6 +641,16 @@ export function useUnreadChannels(
     [channels],
   );
 
+  // Freeze each joined channel's starting position once read state is ready.
+  React.useEffect(() => {
+    if (!isReadStateReady || channelIdsKey.length === 0) return;
+    adoptChannels(
+      channelsRef.current
+        .filter((channel) => channel.isMember)
+        .map((channel) => channel.id),
+    );
+  }, [adoptChannels, channelIdsKey, isReadStateReady]);
+
   // Catch-up: for each channel we haven't already caught up this session,
   // ask the relay "are there any external trigger messages newer than the
   // NIP-RS read marker?" If yes, advance latestByChannelRef so the unread
@@ -670,7 +698,7 @@ export function useUnreadChannels(
           id: channelId,
           type: channel?.channelType ?? "stream",
           name: channel?.name ?? "",
-          readAt: getEffectiveTimestamp(channelId),
+          readAt: getOwnTimestamp(channelId),
         };
       }),
       selfPubkey: normalizedPubkey ?? "",
@@ -725,9 +753,7 @@ export function useUnreadChannels(
             recordUnreadEvent(result.channelId, event);
             didAdvance = true;
           }
-          if (
-            result.maxTrigger > (getEffectiveTimestamp(result.channelId) ?? 0)
-          ) {
+          if (result.maxTrigger > (getOwnTimestamp(result.channelId) ?? 0)) {
             const current =
               observedPersistence.latestForChannel(result.channelId) ?? 0;
             if (result.maxTrigger > current) {
@@ -785,7 +811,7 @@ export function useUnreadChannels(
     };
   }, [
     channelIdsKey,
-    getEffectiveTimestamp,
+    getOwnTimestamp,
     isReadStateReady,
     normalizedPubkey,
     normalizedRelayUrl,
@@ -819,18 +845,19 @@ export function useUnreadChannels(
           forcedUnreadRef.current,
           channel.id,
         );
-        if (channel.id === activeChannelId && !isForcedUnread) continue;
 
         const observedEvents = observedUnreadEventsByChannelRef.current.get(
           channel.id,
         );
-        const channelReadAt = getEffectiveTimestamp(channel.id);
+        const channelReadAt = getOwnTimestamp(channel.id);
+        const channelTopReadAt = getEffectiveTimestamp(channel.id);
         const readAtForObservedEvent = (event: ObservedUnreadEvent) =>
           observedUnreadEventReadAt(
             event,
             channelReadAt,
             (rootId) => getOwnTimestamp(`thread:${rootId}`),
             (messageId) => getOwnTimestamp(`msg:${messageId}`),
+            channelTopReadAt,
           );
 
         const nativeProjection = observedPersistence.isNative()
@@ -891,7 +918,6 @@ export function useUnreadChannels(
         unreadChannelNotificationCount,
       };
     }, [
-      activeChannelId,
       channels,
       getEffectiveTimestamp,
       getOwnTimestamp,
@@ -921,7 +947,7 @@ export function useUnreadChannels(
       delete forcedUnreadRef.current[channelId];
       const unixSeconds =
         observedPersistence.latestForChannel(channelId) ??
-        getEffectiveTimestamp(channelId) ??
+        getOwnTimestamp(channelId) ??
         null;
       if (unixSeconds !== null) {
         markContextRead(channelId, unixSeconds);
@@ -937,7 +963,7 @@ export function useUnreadChannels(
     // (Fenced record writes in handleChannelMessage and catch-up remain in the parent.)
     observedPersistence.clearAll();
     bumpLatestVersion();
-  }, [getEffectiveTimestamp, markContextRead, observedPersistence, pubkey]);
+  }, [getOwnTimestamp, markContextRead, observedPersistence, pubkey]);
 
   // Identity-stable snapshots of the membership sets for the notify gate.
   // Re-derived only when membershipVersion bumps (a set actually changed), so

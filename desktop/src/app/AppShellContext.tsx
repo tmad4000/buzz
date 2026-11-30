@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { ReplyReadMode } from "@/features/channels/readState/replyReadState";
 import type { ForcedUnreadSource } from "@/features/channels/forcedUnreadStore";
 import type { ThreadActivityItem } from "@/features/channels/useUnreadChannels";
 import type { FeedItemState } from "@/features/home/useFeedItemState";
@@ -10,6 +11,11 @@ const EMPTY_SET = new Set<string>();
 
 type AppShellContextValue = {
   markAllChannelsRead: () => void;
+  /** Whether unread clears only on a deliberate act, or also once displayed. */
+  readMode: ReplyReadMode;
+  /** Deliberately read a whole channel, as of now. */
+  readChannel: (channelId: string, readAt: string | null | undefined) => void;
+  getWholeChannelReadAt: (channelId: string) => number | null;
   markChannelRead: (
     channelId: string,
     readAt: string | null | undefined,
@@ -95,6 +101,9 @@ type AppShellContextValue = {
 };
 
 const AppShellContext = React.createContext<AppShellContextValue>({
+  readMode: "explicit",
+  readChannel: () => {},
+  getWholeChannelReadAt: () => null,
   markAllChannelsRead: () => {},
   markChannelRead: () => {},
   markChannelUnread: () => {},

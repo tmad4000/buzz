@@ -1,13 +1,8 @@
 import type { TimelineMessage } from "@/features/messages/types";
 
 /**
- * Identifies the first unread top-level channel message relative to a read
- * frontier captured when the channel was opened.
- *
- * "Unread" is defined against the open-time frontier, not the live read
- * marker: opening a channel immediately advances the live marker to latest,
- * so the divider must be computed from the snapshot taken before that
- * advance. Thread replies (messages with a parent) are out of scope here —
+ * Identifies the first unread top-level channel message relative to the
+ * reader's position. Opening a channel never moves that position. Thread replies (messages with a parent) are out of scope here —
  * the channel divider marks top-level messages only.
  */
 export type ChannelUnreadMarker = {
@@ -24,20 +19,21 @@ const EMPTY_MARKER: ChannelUnreadMarker = {
 
 /**
  * @param messages Timeline messages in chronological order.
- * @param frontierSeconds Read frontier in unix seconds captured at channel
- *   open. `null` means the channel was never read, so every top-level message
+ * @param frontierSeconds Read frontier in unix seconds. `null` means the channel was never read, so every top-level message
  *   counts as unread.
  * @param suppressed When true, the channel was manually marked unread this
  *   session; there is no meaningful in-timeline boundary, so no marker is
  *   produced regardless of the frontier.
  * @param currentPubkey When provided, messages authored by this pubkey are
  *   never counted as unread (the user knows about their own posts).
+ * @param getMessageReadAt Own marker of a message marked read individually.
  */
 export function computeChannelUnreadMarker(
   messages: TimelineMessage[],
   frontierSeconds: number | null,
   suppressed = false,
   currentPubkey?: string,
+  getMessageReadAt: (messageId: string) => number | null = () => null,
 ): ChannelUnreadMarker {
   if (suppressed) {
     return EMPTY_MARKER;
@@ -60,9 +56,11 @@ export function computeChannelUnreadMarker(
     ) {
       continue;
     }
-    const isUnread =
-      frontierSeconds === null || message.createdAt > frontierSeconds;
-    if (!isUnread) {
+    const readAt = Math.max(
+      frontierSeconds ?? -1,
+      getMessageReadAt(message.id) ?? -1,
+    );
+    if (message.createdAt <= readAt) {
       continue;
     }
     if (firstUnreadMessageId === null) {

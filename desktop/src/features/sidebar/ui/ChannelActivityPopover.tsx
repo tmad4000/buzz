@@ -106,7 +106,7 @@ function ThreadPreviewRow({
           avatarUrl={item.avatarUrl}
           className="h-9 w-9 shrink-0"
           displayName={item.senderLabel}
-          shape={isAgent ? "squircle" : "circle"}
+          agent={isAgent}
           size="md"
         />
         <div className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ function WorkingAgentRow({
         className="h-9 w-9 shrink-0"
         displayName={name}
         initialsLabel={initialsLabel}
-        shape="squircle"
+        agent
         size="md"
       />
       <div className="min-w-0 flex-1">

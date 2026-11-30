@@ -5,6 +5,7 @@ import type { RelayClient } from "@/shared/api/relayClientSession";
 
 const noopGetTimestamp = () => null;
 const noopMarkRead = () => {};
+const noopAdopt = (_channelIds: readonly string[]) => {};
 const noopDrainAdvances = (): ReadonlySet<string> => new Set<string>();
 const noopRegisterParents = () => () => {};
 
@@ -79,6 +80,20 @@ export function useReadState(
     [],
   );
 
+  const markChannelTopRead = React.useCallback(
+    (channelId: string, unixTimestamp: number): void => {
+      managerRef.current?.markChannelTopRead(channelId, unixTimestamp);
+    },
+    [],
+  );
+
+  const adoptChannels = React.useCallback(
+    (channelIds: readonly string[]): void => {
+      managerRef.current?.adoptChannels(channelIds);
+    },
+    [],
+  );
+
   const seedContextRead = React.useCallback(
     (contextId: string, unixTimestamp: number): void => {
       managerRef.current?.seedContextRead(contextId, unixTimestamp);
@@ -114,6 +129,8 @@ export function useReadState(
       getEffectiveTimestamp: noopGetTimestamp,
       isReady: false,
       markContextRead: noopMarkRead,
+      markChannelTopRead: noopMarkRead,
+      adoptChannels: noopAdopt,
       seedContextRead: noopMarkRead,
       drainSyncedAdvances: noopDrainAdvances,
       registerContextParents: noopRegisterParents,
@@ -126,6 +143,8 @@ export function useReadState(
     getEffectiveTimestamp,
     isReady,
     markContextRead,
+    markChannelTopRead,
+    adoptChannels,
     seedContextRead,
     drainSyncedAdvances,
     registerContextParents,

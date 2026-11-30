@@ -41,11 +41,10 @@ export function ProfileIdentityButton({
   const inner = (
     <>
       <UserAvatar
-        accent={isAgent}
         avatarUrl={avatarUrl}
         className={avatarClassName}
         displayName={label}
-        shape={isAgent ? "squircle" : "circle"}
+        agent={isAgent}
         size={avatarSize}
       />
       {showLabel ? (

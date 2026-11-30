@@ -7,6 +7,7 @@ import {
   type UserProfileLookup,
 } from "@/features/profile/lib/identity";
 import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
+import { AgentNameLabel } from "@/shared/ui/AgentNameLabel";
 import { UserAvatar } from "@/shared/ui/UserAvatar";
 import type { ForumThreadResponse, ThreadReply } from "@/shared/api/types";
 import { channelChrome } from "@/shared/layout/chromeLayout";
@@ -101,10 +102,9 @@ function ReplyRow({
             type="button"
           >
             <UserAvatar
-              accent={replyAuthorIsAgent}
               avatarUrl={replyAvatarUrl}
               displayName={replyAuthorLabel}
-              shape={replyAuthorIsAgent ? "squircle" : "circle"}
+              agent={replyAuthorIsAgent}
               size="sm"
             />
             <span className="text-sm font-medium text-foreground hover:underline">
@@ -112,6 +112,7 @@ function ReplyRow({
             </span>
           </button>
         </UserProfilePopover>
+        {replyAuthorIsAgent ? <AgentNameLabel /> : null}
         <span className="text-xs text-muted-foreground">
           {formatRelativeTime(reply.createdAt)}
         </span>
@@ -261,16 +262,16 @@ export function ForumThreadPanel({
                 type="button"
               >
                 <UserAvatar
-                  accent={postAuthorIsAgent}
                   avatarUrl={postAvatarUrl}
                   displayName={postAuthorLabel}
-                  shape={postAuthorIsAgent ? "squircle" : "circle"}
+                  agent={postAuthorIsAgent}
                 />
                 <span className="text-sm font-semibold text-foreground hover:underline">
                   {postAuthorLabel}
                 </span>
               </button>
             </UserProfilePopover>
+            {postAuthorIsAgent ? <AgentNameLabel /> : null}
             <span className="text-xs text-muted-foreground">
               {formatRelativeTime(post.createdAt)}
             </span>

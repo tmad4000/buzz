@@ -37,10 +37,9 @@ export function ProjectAuthorIdentity({
               type="button"
             >
               <UserAvatar
-                accent={profile?.isAgent === true}
                 avatarUrl={profile?.avatarUrl ?? null}
                 displayName={label}
-                shape={profile?.isAgent ? "squircle" : "circle"}
+                agent={profile?.isAgent}
                 fallbackDelayMs={0}
                 size="xs"
                 testId={testId ? `${testId}-avatar` : undefined}
@@ -59,10 +58,9 @@ export function ProjectAuthorIdentity({
             side="top"
           >
             <UserAvatar
-              accent={profile?.isAgent === true}
               avatarUrl={profile?.avatarUrl ?? null}
               displayName={label}
-              shape={profile?.isAgent ? "squircle" : "circle"}
+              agent={profile?.isAgent}
               fallbackDelayMs={0}
               size="sm"
             />

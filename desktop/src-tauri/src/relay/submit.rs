@@ -15,6 +15,11 @@ pub struct SubmitEventResponse {
     pub message: String,
 }
 
+/// Per-request deadline for `POST /events`, covering headers and body. The
+/// shared client has none, so a half-open connection would otherwise hang the
+/// send forever. A timeout is ambiguous: callers must retry the same event id.
+pub(super) const SUBMIT_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// POST an already-signed event to an explicit relay with an explicit owner.
 ///
 /// Deferred/scoped publication uses this form so a workspace or identity
@@ -25,6 +30,17 @@ pub async fn submit_signed_event_at_with_keys(
     state: &AppState,
     api_base_url: &str,
     keys: &nostr::Keys,
+) -> Result<SubmitEventResponse, String> {
+    submit_signed_event_within(event, state, api_base_url, keys, SUBMIT_REQUEST_TIMEOUT).await
+}
+
+/// Production body of [`submit_signed_event_at_with_keys`]; tests shorten `timeout`.
+pub(super) async fn submit_signed_event_within(
+    event: &nostr::Event,
+    state: &AppState,
+    api_base_url: &str,
+    keys: &nostr::Keys,
+    timeout: std::time::Duration,
 ) -> Result<SubmitEventResponse, String> {
     if event.pubkey != keys.public_key() {
         return Err("signed event does not match the publishing identity".to_string());
@@ -42,7 +58,7 @@ pub async fn submit_signed_event_at_with_keys(
         &auth_header,
         Some(body_bytes),
         None,
-        None,
+        Some(timeout),
     )
     .send()
     .await

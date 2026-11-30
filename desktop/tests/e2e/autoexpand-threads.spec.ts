@@ -137,6 +137,12 @@ test("Smart exposes historical Q&A and first agent answer without a click; saved
   await inline(page, command.id)
     .getByText("All required checks passed.", { exact: true })
     .scrollIntoViewIfNeeded();
+  // Auto-expanded and on screen is not read; a click on the reply is.
+  await page.waitForTimeout(2_200);
+  expect(await marker(page, agentAnswer.id)).toBeNull();
+  await inline(page, command.id)
+    .getByText("All required checks passed.", { exact: true })
+    .click();
   await expect.poll(() => marker(page, agentAnswer.id)).not.toBeNull();
   const keys = await page.evaluate(() =>
     Object.keys(localStorage).filter((key) =>

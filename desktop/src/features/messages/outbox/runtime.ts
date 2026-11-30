@@ -155,7 +155,7 @@ const engine = new OutboxEngine(
         sentFromThreadTag,
         m.relayUrl,
         m.signerPubkey,
-        m.rootEventId,
+        row.resolveRoot ? null : m.rootEventId,
         true,
         row.id,
         row.intendedAt,
@@ -223,9 +223,14 @@ async function withLock<T>(action: () => Promise<T>): Promise<T> {
 }
 
 async function pump(): Promise<void> {
-  if (pumping || references === 0) return;
+  if (references === 0) return;
+  if (pumping) {
+    engine.rescan();
+    return;
+  }
   pumping = true;
   clearTimeout(timer);
+  const rescan = setInterval(() => engine.rescan(), 1_000);
   try {
     await withLock(async () => {
       await refresh();
@@ -236,6 +241,7 @@ async function pump(): Promise<void> {
     lastError = error instanceof Error ? error.message : String(error);
     for (const listener of listeners) listener();
   } finally {
+    clearInterval(rescan);
     pumping = false;
     if (references > 0) timer = setTimeout(() => void pump(), 1_000);
   }

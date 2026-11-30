@@ -43,7 +43,7 @@ export function ProjectEntityFacepile({
           <UserAvatar
             avatarUrl={profiles?.[pubkey]?.avatarUrl ?? null}
             displayName={label}
-            shape={isAgent ? "squircle" : "circle"}
+            agent={isAgent}
             size="xs"
           />
         );

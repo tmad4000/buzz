@@ -552,6 +552,12 @@ test("regular message bolds inactive channel without numeric badge", async ({
     "data-active",
     "true",
   );
+  // Opening keeps it unread; only the deliberate Mark read clears it.
+  await expect(page.getByTestId("channel-random")).toHaveCSS(
+    "font-weight",
+    "700",
+  );
+  await page.getByTestId("channel-mark-read").click();
   await expect(page.getByTestId("channel-random")).toHaveCSS(
     "font-weight",
     "400",
@@ -831,6 +837,7 @@ test("marking a message unread bolds its channel after leaving", async ({
     .getByTestId("message-row")
     .filter({ hasText: "Keep this channel message unread" });
   await expect(messageRow).toBeVisible();
+  await page.getByTestId("channel-mark-read").click();
   await messageRow.hover();
   await page.getByTestId(`more-actions-${message.id}`).click();
   const toggle = page.getByTestId(`mark-read-toggle-${message.id}`);

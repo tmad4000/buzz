@@ -859,12 +859,9 @@ export function RepositoryFilesPanel({
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <UserAvatar
-                        accent={latestCommitProfile?.isAgent === true}
                         avatarUrl={latestCommitProfile?.avatarUrl ?? null}
                         displayName={latestCommitAuthorLabel}
-                        shape={
-                          latestCommitProfile?.isAgent ? "squircle" : "circle"
-                        }
+                        agent={latestCommitProfile?.isAgent}
                         size="sm"
                       />
                       <p className="min-w-0 flex-1 truncate text-foreground">

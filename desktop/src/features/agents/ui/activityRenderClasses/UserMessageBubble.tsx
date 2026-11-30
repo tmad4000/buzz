@@ -118,7 +118,7 @@ export function UserMessageBubble({
             avatarUrl={authorProfile?.avatarUrl ?? null}
             className="size-full text-xs"
             displayName={authorLabel}
-            shape={authorProfile?.isAgent ? "squircle" : "circle"}
+            agent={authorProfile?.isAgent}
             size="sm"
           />
         </button>
@@ -127,7 +127,7 @@ export function UserMessageBubble({
           avatarUrl={authorProfile?.avatarUrl ?? null}
           className="order-last ml-2 mt-1 size-7 shrink-0 text-xs"
           displayName={authorLabel}
-          shape={authorProfile?.isAgent ? "squircle" : "circle"}
+          agent={authorProfile?.isAgent}
           size="sm"
         />
       )}

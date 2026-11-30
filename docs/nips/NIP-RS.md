@@ -122,6 +122,8 @@ Context identifier format is not prescribed by this NIP. Clients choose identifi
 
 #### Reserved Namespace
 
+Buzz additionally uses two channel-scoped context keys. `cread:<channel-id>` is a deliberate read of the whole channel; `ctop:<channel-id>` covers its top-level messages only and MUST NOT be treated as a parent of thread or message contexts. Earlier Buzz builds advance the bare `<channel-id>` context whenever a channel is opened. A client that implements these keys therefore uses `cread:` as the channel frontier once that key exists, ignores the bare context from then on, and creates the key from the bare context only after a fetch without a time horizon has shown that no other installation already did (value `1` when there is no earlier position). It continues to advance the bare context alongside `cread:` and `ctop:` so earlier builds stay in step; those builds fold that value over replies, as they already do when a channel is opened.
+
 The key prefix stem `ov_` (3 bytes) and the escape marker `esc:` (4 bytes) are reserved for the manual-unread override layer defined below. Clients MUST escape any raw context ID that begins with `ov_` or `esc:` when using it as a frontier key in the `contexts` map:
 
 - **On publish:** prepend `esc:` to any raw context ID beginning with `ov_` or `esc:` before writing it as a frontier key (e.g., raw `ov_s:evil` → wire key `esc:ov_s:evil`; raw `esc:foo` → wire key `esc:esc:foo`).

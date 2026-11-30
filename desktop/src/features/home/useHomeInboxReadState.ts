@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { maxReadAt } from "@/features/channels/readState/readStateFormat";
 import type { ForcedUnreadSource } from "@/features/channels/forcedUnreadStore";
 import type { InboxItem } from "@/features/home/lib/inbox";
 import {
@@ -130,7 +131,12 @@ export function resolveInboxItemReadAt(
     return options.getThreadReadAt(threadRootId, channelId);
   }
 
-  return channelId ? options.getChannelReadAt(channelId) : null;
+  return channelId
+    ? maxReadAt(
+        options.getChannelReadAt(channelId),
+        options.getMessageReadAt?.(item.item.id) ?? null,
+      )
+    : null;
 }
 
 /**
@@ -250,11 +256,10 @@ export function useHomeInboxReadState({
       }
 
       if (item && channelId) {
-        markChannelRead(
-          channelId,
-          new Date(item.latestActivityAt * 1_000).toISOString(),
-          { preserveForcedUnread: true },
-        );
+        // Reading one row must not read the rest of its channel.
+        for (const message of [item.item, ...item.groupItems])
+          markMessageRead(message.id, message.createdAt);
+        markMessageRead(item.item.id, item.latestActivityAt);
         return;
       }
       markDoneLocal(itemId);

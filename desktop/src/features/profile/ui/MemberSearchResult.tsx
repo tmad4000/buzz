@@ -66,7 +66,7 @@ export function MemberSearchResult({
         className="h-8 w-8 text-xs shadow-none"
         iconClassName="h-4 w-4"
         label={name}
-        shape={user.isAgent ? "squircle" : "circle"}
+        agent={user.isAgent}
       />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {name}

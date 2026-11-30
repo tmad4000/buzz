@@ -23,6 +23,8 @@ import { writeTextToClipboard } from "@/shared/lib/clipboard";
 type ChatHeaderProps = {
   actions?: React.ReactNode;
   secondaryActions?: React.ReactNode;
+  /** Row below the header, inside the measured chrome. */
+  footer?: React.ReactNode;
   belowSystemChrome?: boolean;
   /** Ref to the outer chrome wrapper when `belowSystemChrome` is true. */
   chromeWrapperRef?: React.Ref<HTMLDivElement>;
@@ -90,6 +92,7 @@ function ChannelIcon({
 export function ChatHeader({
   actions,
   secondaryActions,
+  footer,
   belowSystemChrome = false,
   chromeWrapperRef,
   title,
@@ -197,6 +200,7 @@ export function ChatHeader({
       )}
     >
       {header}
+      {footer}
     </div>
   );
 }

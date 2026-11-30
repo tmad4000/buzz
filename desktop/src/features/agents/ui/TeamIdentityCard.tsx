@@ -181,7 +181,7 @@ function TeamAvatarItem({
             className="h-full w-full bg-muted shadow-none"
             iconClassName="h-6 w-6"
             label={persona.displayName}
-            shape="squircle"
+            agent
             testId={`team-member-avatar-${persona.id}`}
           />
         ) : (

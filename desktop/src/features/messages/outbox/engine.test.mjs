@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { DEFAULT_DEADLINES } from "./deadline.ts";
+import { outboxSendStatus } from "./sendStatus.ts";
 import { OutboxEngine, retryDelay, conversationKey } from "./engine.ts";
 const record = (id = "first", sequence = 1, changes = {}) => ({
   id,
@@ -96,13 +98,14 @@ function fixture(rows = [record()]) {
     advance: (ms = 10_000) => {
       now += ms;
     },
-    build: () =>
+    build: (deadlines) =>
       new OutboxEngine(
         storage,
         transport,
         async () => {},
         (id, value) => calls.push(["progress", id, value]),
         () => now,
+        deadlines,
       ),
   };
 }
@@ -184,7 +187,7 @@ test("restart resumes the missing upload and keeps raw bytes", async () => {
   assert.equal(s.signatures, 1);
   assert.equal(s.calls.filter(([kind]) => kind === "upload").length, 2);
 });
-test("failed head blocks its conversation while other threads progress", async () => {
+test("rejected head lets later rows in its conversation and others progress", async () => {
   const first = record();
   first.state = "failed";
   const s = fixture([
@@ -194,9 +197,22 @@ test("failed head blocks its conversation while other threads progress", async (
   ]);
   await s.build().drain();
   assert.deepEqual(
-    s.calls.filter(([kind]) => kind === "accepted").map(([, id]) => id),
-    ["other"],
+    s.calls
+      .filter(([kind]) => kind === "accepted")
+      .map(([, id]) => id)
+      .sort(),
+    ["other", "second"],
   );
+  assert.deepEqual(
+    (await s.storage.all()).map((row) => row.id),
+    ["first"],
+  );
+});
+test("editing head still holds its conversation in order", async () => {
+  const first = record();
+  first.state = "editing";
+  const s = fixture([first, record("second", 2)]);
+  await s.build().drain();
   assert.equal((await s.storage.all()).length, 2);
 });
 test("community switch during upload prevents signing or publication", async () => {
@@ -438,4 +454,253 @@ test("worker lock remains held until every started lane settles after storage fa
   release();
   await assert.rejects(draining, /disk full/);
   assert.equal(settled, true);
+});
+
+const ROOT_ERROR =
+  "relay returned 400 Bad Request: invalid: root tag does not match thread ancestry";
+// Shape read on the M5: an attempted head refused 13 times, an untried row behind it.
+const storedReplies = () =>
+  [13, 0].map((attempts, index) => ({
+    ...record(`reply-${index + 1}`, 8 + index, {
+      parentEventId: "nested-parent",
+      rootEventId: "panel-head",
+      content: `reply ${index + 1}`,
+    }),
+    attachments: [],
+    attempts,
+    ...(attempts
+      ? {
+          error: ROOT_ERROR,
+          agentsPrepared: true,
+          deliveryUncertain: true,
+          signedEventIds: ["old-a", "old-b"],
+          signedEvent: { id: "old-b", created_at: -2_000 },
+        }
+      : {}),
+  }));
+
+test("stored replies refused for their root are re-derived and delivered once, in order", async () => {
+  const s = fixture(storedReplies());
+  const stored = new Map();
+  const lookups = [];
+  const prepare = s.transport.prepare;
+  s.transport.find = async (row) => {
+    lookups.push([row.id, [...(row.signedEventIds ?? [])]]);
+    return null;
+  };
+  s.transport.prepare = async (row) => {
+    const event = await prepare(row);
+    return {
+      ...event,
+      intendedAt: row.intendedAt,
+      root: row.resolveRoot ? "relay-root" : row.message.rootEventId,
+      parent: row.message.parentEventId,
+    };
+  };
+  s.transport.publish = async (row) => {
+    if (row.signedEvent.root !== "relay-root") throw new Error(ROOT_ERROR);
+    stored.set(row.signedEvent.id, structuredClone(row.signedEvent));
+  };
+  const engine = s.build();
+  for (let i = 0; i < 5; i++) await engine.drain();
+  assert.deepEqual(await s.storage.all(), []);
+  assert.deepEqual(
+    [...stored.values()].map((e) => [
+      e.content,
+      e.parent,
+      e.root,
+      e.intendedAt,
+    ]),
+    [
+      ["reply 1", "nested-parent", "relay-root", 10],
+      ["reply 2", "nested-parent", "relay-root", 10],
+    ],
+  );
+  // Every re-signed version is preceded by a lookup of all earlier ids.
+  const last = lookups.filter(([id]) => id === "reply-1").at(-1)[1];
+  assert.deepEqual(last.slice(0, 2), ["old-a", "old-b"]);
+  assert.equal(last.length, 3);
+});
+
+test("a second root refusal is terminal, visible and never loops", async () => {
+  const s = fixture([storedReplies()[0]]);
+  let publishes = 0;
+  s.transport.publish = async () => {
+    publishes++;
+    throw new Error(ROOT_ERROR);
+  };
+  const engine = s.build();
+  for (let i = 0; i < 6; i++) await engine.drain();
+  assert.equal(publishes, 2);
+  const [row] = await s.storage.all();
+  assert.equal(row.state, "failed");
+  assert.equal(row.error, ROOT_ERROR);
+  assert.equal(row.message.content, "reply 1");
+});
+
+test("an unresolvable parent leaves the reply unsent with its reason", async () => {
+  const s = fixture([{ ...storedReplies()[0], resolveRoot: true }]);
+  s.transport.prepare = async () => {
+    throw new Error("parent event not found");
+  };
+  await s.build().drain();
+  const [row] = await s.storage.all();
+  assert.equal(row.error, "parent event not found");
+  assert.equal(s.calls.filter(([kind]) => kind === "publish").length, 0);
+});
+
+for (const [error, state] of [
+  ["relay returned 400 Bad Request: invalid: reply parent not found", "failed"],
+  ["relay returned 403 Forbidden: restricted", "failed"],
+  ["relay returned 408 Request Timeout", "waiting"],
+  ["relay returned 425 Too Early", "waiting"],
+  ["relay rate-limited: retry in 5s", "waiting"],
+  [
+    "relay returned 400 Bad Request: invalid: db error looking up parent: x",
+    "waiting",
+  ],
+  [
+    "relay returned 400 Bad Request: invalid: event timestamp too far from server time",
+    "waiting",
+  ],
+  [
+    "relay returned 400 Bad Request: restricted: community writes are fenced",
+    "waiting",
+  ],
+  ["relay returned 502 Bad Gateway", "waiting"],
+  ["relay unreachable: request timed out", "waiting"],
+])
+  test(`publish answer is classified: ${error}`, async () => {
+    const s = fixture();
+    s.transport.publish = async () => {
+      throw new Error(error);
+    };
+    await s.build().drain();
+    const [row] = await s.storage.all();
+    assert.equal(row.state, state);
+    assert.equal(row.deliveryUncertain, state === "waiting");
+    assert.equal(row.signedEvent.id, "signed-1");
+  });
+
+test("a refused lookup never clears delivery uncertainty", async () => {
+  const s = fixture();
+  s.transport.publish = async () => {
+    throw new Error("socket died");
+  };
+  await s.build().drain();
+  s.advance();
+  s.transport.find = async () => {
+    throw new Error("relay returned 403 Forbidden: forbidden");
+  };
+  await s.build().drain();
+  assert.equal((await s.storage.all())[0].deliveryUncertain, true);
+});
+
+const quick = Object.fromEntries(
+  Object.keys(DEFAULT_DEADLINES).map((key) => [key, 25]),
+);
+test("a publish that never settles times out, keeps its id and frees the worker", async () => {
+  const s = fixture([{ ...record(), attachments: [] }]);
+  const ids = [];
+  s.transport.publish = (row) => {
+    ids.push(row.signedEvent.id);
+    return new Promise(() => {});
+  };
+  await s.build(quick).drain();
+  const [row] = await s.storage.all();
+  assert.equal(row.state, "waiting");
+  assert.equal(row.deliveryUncertain, true);
+  assert.match(row.error, /Publishing timed out/);
+  s.advance();
+  s.transport.publish = async (row) => {
+    ids.push(row.signedEvent.id);
+  };
+  await s.build(quick).drain();
+  assert.deepEqual(ids, ["signed-1", "signed-1"]);
+  assert.deepEqual(await s.storage.all(), []);
+});
+
+for (const step of [
+  "owns",
+  "find",
+  "prepare",
+  "authorize",
+  "prepareAgents",
+  "upload",
+])
+  test(`a hung ${step} cannot hold the drain`, async () => {
+    const s = fixture();
+    s.transport[step] = () => new Promise(() => {});
+    await s.build(quick).drain();
+    assert.match((await s.storage.all())[0].error, /timed out/);
+    assert.equal(s.calls.filter(([kind]) => kind === "publish").length, 0);
+  });
+
+test("rows queued while another lane is stuck are delivered without waiting", async () => {
+  const text = (id, sequence, root) => ({
+    ...record(id, sequence, { rootEventId: root }),
+    attachments: [],
+  });
+  const s = fixture([1, 2, 3, 4].map((n) => text(`stuck-${n}`, n, `s${n}`)));
+  let release;
+  const hold = new Promise((resolve) => (release = resolve));
+  const publish = s.transport.publish;
+  s.transport.publish = async (row) => {
+    if (row.id.startsWith("stuck")) await hold;
+    return publish(row);
+  };
+  const engine = s.build();
+  const draining = engine.drain();
+  await s.storage.add(text("late", 9, "late"));
+  engine.rescan();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(s.calls.some(([k, id]) => k === "accepted" && id === "late"));
+  release();
+  await draining;
+  assert.deepEqual(await s.storage.all(), []);
+});
+
+test("row status tells the truth about failure, retry and a blocked lane", () => {
+  const [head, next] = storedReplies();
+  const rows = [head, next];
+  assert.deepEqual(outboxSendStatus(head, rows), {
+    label: "Delivery not confirmed · will retry",
+    reason: ROOT_ERROR,
+    canRetry: true,
+  });
+  assert.equal(outboxSendStatus(next, rows).label, "Waiting");
+  head.state = "failed";
+  head.deliveryUncertain = false;
+  assert.equal(outboxSendStatus(head, rows).label, "Could not send");
+  assert.equal(outboxSendStatus(next, rows).label, "Sending…");
+  assert.equal(
+    outboxSendStatus({ ...head, state: "sending" }, rows).label,
+    "Sending…",
+  );
+  assert.equal(outboxSendStatus(undefined, rows).label, "Sending…");
+});
+
+test("a refusal after an ambiguous attempt is not final until absence is confirmed", async () => {
+  const s = fixture([{ ...record(), attachments: [] }]);
+  s.transport.publish = async () => {
+    throw new Error("relay unreachable: request timed out");
+  };
+  await s.build().drain();
+  const [{ signedEvent }] = await s.storage.all();
+  s.advance();
+  // The first attempt lands only after the retry's lookup; policy then refuses.
+  let lookups = 0;
+  s.transport.find = async () =>
+    ++lookups === 1 ? null : { event: signedEvent };
+  s.transport.publish = async () => {
+    throw new Error("relay returned 403 Forbidden: channel archived");
+  };
+  await s.build().drain();
+  const [row] = await s.storage.all();
+  assert.equal(row.state, "waiting");
+  assert.equal(row.deliveryUncertain, true);
+  s.advance(60_000);
+  await s.build().drain();
+  assert.deepEqual(await s.storage.all(), []);
+  assert.equal(s.signatures, 1);
 });

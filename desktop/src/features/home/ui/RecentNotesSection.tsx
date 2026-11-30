@@ -64,7 +64,7 @@ export function RecentNotesSection({
                 <UserAvatar
                   avatarUrl={profile?.avatarUrl ?? null}
                   displayName={displayName}
-                  shape={isAgent ? "squircle" : "circle"}
+                  agent={isAgent}
                   size="sm"
                 />
                 {isAgent ? (

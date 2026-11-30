@@ -320,7 +320,7 @@ function MemberNamesInlineList({
                 {hiddenTargets.map((pubkey) => (
                   <div className="flex items-center gap-2" key={pubkey}>
                     <UserAvatar
-                      accent={isKnownAgentPubkey(
+                      agent={isKnownAgentPubkey(
                         pubkey,
                         profiles,
                         personaLookup,
@@ -333,16 +333,6 @@ function MemberNamesInlineList({
                         currentPubkey,
                         profiles,
                       )}
-                      shape={
-                        isKnownAgentPubkey(
-                          pubkey,
-                          profiles,
-                          personaLookup,
-                          agentPubkeys,
-                        )
-                          ? "squircle"
-                          : "circle"
-                      }
                     />
                     <span className="min-w-0 truncate">
                       {resolveDisplayLabel(pubkey, currentPubkey, profiles)}

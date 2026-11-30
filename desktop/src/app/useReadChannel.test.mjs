@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getTopLevelInboxUnreadOverrideIds } from "./useChannelOpenReadState.ts";
+import { getTopLevelInboxUnreadOverrideIds } from "./useReadChannel.ts";
 
-test("opening a channel clears only its top-level Inbox overrides", () => {
+test("deliberately reading a channel clears only its top-level Inbox overrides", () => {
   assert.deepEqual(
     getTopLevelInboxUnreadOverrideIds(
       [

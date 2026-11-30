@@ -1,4 +1,6 @@
 import { useTimelineView } from "@/features/channels/ui/TimelineViewContext";
+import { useAppShell } from "@/app/AppShellContext";
+import { isChannelRow } from "@/features/channels/ui/useChannelRead";
 import { useVisibleThreadReplies } from "./useVisibleThreadReplies";
 import { TimelineReplyChip } from "@/features/channels/ui/TimelineReplyChip";
 import * as React from "react";
@@ -144,6 +146,7 @@ export function MessageRowItem({
     timelineView.initiator?.filter === "mine"
       ? timelineView.initiator.evidence.loadedAgentReplies.get(message.id)
       : undefined;
+  const { readMode } = useAppShell();
   const readRows = React.useMemo(() => [message], [message]);
   useVisibleThreadReplies(
     rowRef,
@@ -153,6 +156,17 @@ export function MessageRowItem({
       : undefined,
     message.rootId ?? message.parentId ?? "",
     `${channelId}:${currentPubkey}:${message.id}`,
+    { mode: readMode },
+  );
+  useVisibleThreadReplies(
+    rowRef,
+    readRows,
+    readMode === "after-seen" && isChannelRow(message)
+      ? timelineView.channelRead?.onSeen
+      : undefined,
+    message.id,
+    `channel:${channelId}:${currentPubkey}:${message.id}`,
+    { mode: "after-seen" },
   );
   const summary =
     entry.summary ??
@@ -180,6 +194,7 @@ export function MessageRowItem({
     const isHighlighted = message.id === highlightedMessageId || isSearchActive;
     return (
       <div
+        ref={rowRef}
         className={cn(
           "relative mx-1 mb-1 flex flex-col gap-0 rounded-2xl px-0 py-1 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
           !renderThreadSummary && "group/message",

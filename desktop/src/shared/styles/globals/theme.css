@@ -63,6 +63,11 @@
     --buzz-hosted-community-modal-action-fg: 255 255 255;
     --buzz-hosted-community-modal-overlay-bg: 0 0 0;
     --buzz-hosted-community-identity-bg: 255 255 255;
+    /* Default (no picture) avatar for agent senders: teal-700 / white.
+       5.47:1 letter; 5.47:1 on GitHub Light, 4.84:1 on Latte; CIE76 dE >= 39
+       from every person fill (palette + neutral/mauve self accent). */
+    --agent-avatar: 175.3 77.4% 26.1%;
+    --agent-avatar-foreground: 0 0% 100%;
   }
 
   .dark {
@@ -113,6 +118,10 @@
     --sidebar-accent-foreground: 227 68.25% 87.65%;
     --sidebar-border: 231 15.61% 33.92%;
     --sidebar-ring: 231 15.61% 33.92%;
+    /* Muted teal #6cc4b8 / #042f2e: 7.05:1 letter; 8.47:1 on #1a1a1a,
+       7.14:1 on GitHub Dark, 6.00:1 on Frappe; dE >= 23 from person fills. */
+    --agent-avatar: 171.8 42.7% 59.6%;
+    --agent-avatar-foreground: 178.6 84.3% 10%;
   }
 
   * {

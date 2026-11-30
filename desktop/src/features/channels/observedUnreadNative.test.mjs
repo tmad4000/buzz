@@ -75,6 +75,7 @@ test("marker advances queued before native readiness are ingested after open", a
         ...DEFAULT_PROPS,
         pubkey: "pk-delayed-open-marker",
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
       },
       makeRefs(),
     );
@@ -111,6 +112,7 @@ test("native no-op marker delta does not notify the renderer", async () => {
         ...DEFAULT_PROPS,
         pubkey: "pk-no-op-marker",
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
         onPruned: () => {
           notifications += 1;
         },
@@ -151,6 +153,7 @@ test("native snapshotRequired response still reopens and notifies", async () => 
         ...DEFAULT_PROPS,
         pubkey: scope.pubkey,
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
         onPruned: () => {
           notifications += 1;
         },
@@ -359,6 +362,7 @@ test("native ingest rejection retries the originally rejected marker", async () 
         ...DEFAULT_PROPS,
         pubkey: scope.pubkey,
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
       },
       makeRefs(),
     );
@@ -484,6 +488,7 @@ test("native retry and reopen rejection applies the mutation to fallback state",
         ...DEFAULT_PROPS,
         pubkey: "pk-ingest-reopen-failure",
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
       },
       refs,
     );
@@ -560,6 +565,7 @@ test("D1 control: the rig DOES record markers when syncMarkers is called directl
         ...DEFAULT_PROPS,
         pubkey: "pk-d1-control",
         getTs: () => NOW_S,
+        getOwn: () => NOW_S,
       },
       makeRefs(),
     );

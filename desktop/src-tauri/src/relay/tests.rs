@@ -792,3 +792,36 @@ fn profile_event_rejects_invalid_auth_tag() {
         "error message should mention verification failure"
     );
 }
+
+// A relay that accepts the socket and never answers `/events` must surface the
+// ambiguous-timeout string, so the outbox retries the same signed id.
+#[tokio::test]
+async fn stalled_event_submission_times_out_as_ambiguous() {
+    use std::time::Duration;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let _held = listener.accept().await;
+        std::future::pending::<()>().await;
+    });
+    let state = crate::app_state::build_app_state();
+    let keys = nostr::Keys::generate();
+    let event = nostr::EventBuilder::text_note("hello")
+        .sign_with_keys(&keys)
+        .unwrap();
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        super::submit::submit_signed_event_within(
+            &event,
+            &state,
+            &url,
+            &keys,
+            Duration::from_millis(200),
+        ),
+    )
+    .await
+    .expect("event submission must carry its own deadline");
+    server.abort();
+    assert_eq!(result.unwrap_err(), "relay unreachable: request timed out");
+}

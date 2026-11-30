@@ -1513,8 +1513,10 @@ export function createMarkdownComponents(
     },
     input: MarkdownInput,
     li: ({ children }) => <li className={listItemClassName}>{children}</li>,
-    ol: ({ children }) => (
-      <ol className={cn("list-decimal", listClassName)}>{children}</ol>
+    ol: ({ children, start }) => (
+      <ol className={cn("list-decimal", listClassName)} start={start}>
+        {children}
+      </ol>
     ),
     p: function MarkdownParagraph({ children }) {
       const { imetaByUrl } = useMarkdownRuntime();

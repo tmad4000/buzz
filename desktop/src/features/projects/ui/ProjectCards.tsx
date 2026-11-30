@@ -98,7 +98,7 @@ export function ProjectPeopleStack({
                   avatarUrl={profile?.avatarUrl ?? null}
                   className="ring-2 ring-card"
                   displayName={label}
-                  shape={profile?.isAgent ? "squircle" : "circle"}
+                  agent={profile?.isAgent}
                   size="xs"
                 />
               </button>
