@@ -125,11 +125,10 @@ export function consumePendingCommunityRestore(communityId: string): boolean {
 }
 
 // ── Per-account spot (community + identity) ─────────────────────────────────
-// The same destinations map also carries `communityId|pubkey` entries so a
-// relaunch restores the exact account's channel and open thread. The legacy
-// `communityId` entry is still written for the community-switch path, which
-// runs before the target community's identity is known; it is only trusted
-// for an account when it carries no pubkey or that account's pubkey.
+// The same destinations map also carries `communityId|pubkey` entries holding
+// the exact account's channel and open thread. The legacy `communityId` entry
+// stays owned by the community-switch path (written when leaving a
+// community), exactly as before; the spot only reads it as a fallback.
 
 function spotKey(communityId: string, pubkey: string): string {
   return `${communityId}|${pubkey.toLowerCase()}`;
@@ -141,12 +140,13 @@ export function saveCommunitySpot(
   destination: CommunityDestination,
   storage: Storage = localStorage,
 ): void {
-  const scoped = { ...destination, pubkey: pubkey.toLowerCase() };
   saveCommunityDestinations(
     {
       ...loadCommunityDestinations(storage),
-      [communityId]: scoped,
-      [spotKey(communityId, pubkey)]: scoped,
+      [spotKey(communityId, pubkey)]: {
+        ...destination,
+        pubkey: pubkey.toLowerCase(),
+      },
     },
     storage,
   );
@@ -162,6 +162,7 @@ export function loadCommunitySpot(
   if (scoped) return scoped;
   const legacy = destinations[communityId];
   if (!legacy) return null;
+  // A pre-split legacy entry tagged with another account is never adopted.
   return legacy.pubkey === undefined || legacy.pubkey === pubkey.toLowerCase()
     ? legacy
     : null;

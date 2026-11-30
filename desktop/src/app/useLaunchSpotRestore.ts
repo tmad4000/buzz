@@ -97,7 +97,19 @@ export function useLaunchSpotRestore({
       spot: loadCommunitySpot(communityId, pubkey),
     });
     if (decision.kind === "forget") {
-      saveCommunitySpot(communityId, pubkey, { kind: "home" });
+      // The channel list may still be an unvalidated startup cache: land on
+      // Home without rewriting what was remembered.
+      armSpotAnchor(communityId, pubkey, null);
+      return;
+    }
+    // A community/account switch lands through the existing switch path,
+    // which owns channel selection and live validation. Here only the open
+    // thread is added back when that path already landed on the same channel.
+    if (
+      !isBootScope &&
+      decision.kind === "navigate" &&
+      current.view !== "channel"
+    ) {
       armSpotAnchor(communityId, pubkey, null);
       return;
     }

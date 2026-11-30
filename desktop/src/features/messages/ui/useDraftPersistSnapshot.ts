@@ -11,6 +11,20 @@ import {
   type DraftState,
 } from "@/features/messages/lib/useDrafts";
 
+// Some isolated test hosts run the composer without timers; the typing
+// write-through is then skipped and hide/unload/unmount still persist.
+function startFlushTimer(callback: () => void, ms: number): unknown {
+  return typeof globalThis.setTimeout === "function"
+    ? globalThis.setTimeout(callback, ms)
+    : null;
+}
+
+function cancelFlushTimer(timer: unknown): void {
+  if (timer !== null && typeof globalThis.clearTimeout === "function") {
+    globalThis.clearTimeout(timer as ReturnType<typeof setTimeout>);
+  }
+}
+
 /** Idle delay before a typed draft is written through to storage. */
 const DRAFT_TYPING_FLUSH_MS = 800;
 
@@ -173,9 +187,7 @@ export function useDraftPersistLifecycle({
     },
     [],
   );
-  const flushTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const flushTimerRef = React.useRef<unknown>(null);
   const restoredQueuedAttachmentsRef = React.useRef<QueuedMediaAttachment[]>(
     [],
   );
@@ -234,7 +246,7 @@ export function useDraftPersistLifecycle({
 
     return () => {
       // The outgoing visit is persisted right here; drop its typing flush.
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      cancelFlushTimer(flushTimerRef.current);
       flushTimerRef.current = null;
       // Another composer or explicit inbox deletion may supersede this visit
       // without changing its editor. A send claim alone does not block saving
@@ -289,7 +301,7 @@ export function useDraftPersistLifecycle({
   };
   React.useEffect(() => {
     const flush = () => {
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      cancelFlushTimer(flushTimerRef.current);
       flushTimerRef.current = null;
       flushVisibleDraftRef.current();
     };
@@ -306,7 +318,7 @@ export function useDraftPersistLifecycle({
     }
     if (canListen(doc)) doc.addEventListener("visibilitychange", flushIfHidden);
     return () => {
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      cancelFlushTimer(flushTimerRef.current);
       flushTimerRef.current = null;
       if (canListen(win)) {
         win.removeEventListener("pagehide", flush);
@@ -322,10 +334,10 @@ export function useDraftPersistLifecycle({
     (content: string) => {
       if (isRestoringContentRef.current) return;
       if (!effectiveDraftKey) return;
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      cancelFlushTimer(flushTimerRef.current);
       flushTimerRef.current =
         content.length > 0
-          ? setTimeout(() => {
+          ? startFlushTimer(() => {
               flushTimerRef.current = null;
               flushVisibleDraftRef.current();
             }, DRAFT_TYPING_FLUSH_MS)

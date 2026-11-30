@@ -66,8 +66,8 @@ test("spot round-trips channel and open thread per account", () => {
     pubkey: ALICE,
   });
   assert.equal(loadCommunitySpot("alpha", BOB, storage)?.channelId, "dm-bob");
-  // The legacy community entry keeps feeding the community-switch path.
-  assert.equal(loadCommunityDestination("alpha", storage)?.channelId, "dm-bob");
+  // The legacy community entry stays owned by the community-switch path.
+  assert.equal(loadCommunityDestination("alpha", storage), null);
 });
 
 test("another account never inherits a pubkey-tagged legacy spot", () => {

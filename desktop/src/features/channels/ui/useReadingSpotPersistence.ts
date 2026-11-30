@@ -18,10 +18,10 @@ import type { MessageTimelineHandle } from "@/features/messages/ui/MessageTimeli
 
 const SAVE_DEBOUNCE_MS = 400;
 /** How long a launch restore defends its anchor against non-reader scrolls. */
-const RESTORE_GUARD_MS = 3_000;
+const RESTORE_GUARD_MS = 5_000;
 const GUARD_POLL_MS = 200;
 const REAPPLY_QUIET_MS = 400;
-const MAX_REAPPLIES = 8;
+const MAX_REAPPLIES = 20;
 const READER_INPUT_EVENTS = [
   "wheel",
   "touchstart",
@@ -89,17 +89,15 @@ export function useReadingSpotPersistence({
     if (!target) return;
     // A neighbour/nearest fallback lands at the viewport top.
     const offset = target === saved.id ? saved.offset : 0;
-    /**
-     * The target row and the element that actually scrolls it. The reading
-     * container can be a non-scrolling ancestor of the virtualized scroller,
-     * so corrections must go to the row's real scrolling ancestor.
-     */
+    /** Where the target row sits relative to its saved offset, if rendered. */
     const locate = () => {
       const container = handle.getReadingContainer();
       const row = container?.querySelector<HTMLElement>(
         `[data-message-id="${CSS.escape(target)}"]`,
       );
       if (!container || !row) return null;
+      // The reading container can be a non-scrolling ancestor of the
+      // virtualized scroller: correct the row's real scrolling ancestor.
       const scroller = scrollingAncestor(row, container) ?? container;
       const delta =
         row.getBoundingClientRect().top -
