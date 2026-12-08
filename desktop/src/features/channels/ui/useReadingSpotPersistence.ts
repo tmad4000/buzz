@@ -9,6 +9,7 @@ import {
   consumeSpotAnchor,
   getActiveSpotScope,
   getSpotAnchorVersion,
+  isSpotAnchorArmed,
   isSpotAnchorPending,
   readingAnchorCandidates,
   subscribeSpotAnchor,
@@ -22,6 +23,11 @@ const RESTORE_GUARD_MS = 5_000;
 const GUARD_POLL_MS = 200;
 const REAPPLY_QUIET_MS = 400;
 const MAX_REAPPLIES = 20;
+/** Upper bound on waiting for the timeline's own first landing. */
+const LANDING_WAIT_MS = 10_000;
+const LANDING_POLL_MS = 100;
+/** How long a nearest-by-time fallback waits for the history window. */
+const NEAREST_FALLBACK_WAIT_MS = 4_000;
 const READER_INPUT_EVENTS = [
   "wheel",
   "touchstart",
@@ -61,6 +67,13 @@ export function useReadingSpotPersistence({
   // A saved anchor that could not be applied (not loaded, no handle) is kept
   // until the reader actually reads; the normal landing must not overwrite it.
   const keepSavedUntilReaderRef = React.useRef(false);
+  // When the channel first became ready: the timeline can be ready on the
+  // persisted startup head (newest few rows) before the history window
+  // arrives, so a nearest-by-time fallback waits for it.
+  const readySinceRef = React.useRef<{ channelId: string; at: number } | null>(
+    null,
+  );
+  const [fallbackTick, setFallbackTick] = React.useState(0);
   const ready = channelId !== null && !isLoading && messages.length > 0;
   const armedVersion = React.useSyncExternalStore(
     subscribeSpotAnchor,
@@ -68,9 +81,9 @@ export function useReadingSpotPersistence({
   );
 
   // Restore once, for the channel the launch (or switch) landed on.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: armedVersion re-checks a late arm
+  // biome-ignore lint/correctness/useExhaustiveDependencies: armedVersion re-checks a late arm; messages/fallbackTick re-check a pending fallback
   React.useEffect(() => {
-    if (!ready || !channelId || !consumeSpotAnchor(channelId)) return;
+    if (!ready || !channelId || !isSpotAnchorArmed(channelId)) return;
     const scope = getActiveSpotScope();
     if (!scope) return;
     const saved = loadCommunityReadingAnchor(
@@ -78,6 +91,43 @@ export function useReadingSpotPersistence({
       scope.pubkey,
       channelId,
     );
+    if (readySinceRef.current?.channelId !== channelId) {
+      readySinceRef.current = { channelId, at: Date.now() };
+    }
+    if (saved) {
+      const loadedIds = new Set(messagesRef.current.map((m) => m.id));
+      const direct = [saved.id, ...saved.neighbors].some((candidate) =>
+        loadedIds.has(candidate),
+      );
+      const waited = Date.now() - readySinceRef.current.at;
+      // Neither the saved row nor a saved neighbour is loaded yet: this may
+      // be only the startup head. Stay armed (saves stay blocked) and re-check
+      // as history arrives; fall back to nearest-by-time only after the wait.
+      if (!direct && waited < NEAREST_FALLBACK_WAIT_MS) {
+        const timer = setTimeout(
+          () => setFallbackTick((tick) => tick + 1),
+          NEAREST_FALLBACK_WAIT_MS - waited,
+        );
+        return () => clearTimeout(timer);
+      }
+    }
+    // The timeline lands at the bottom on its own first render once its
+    // virtualizer mounts, which can be after `ready`. Restoring before that
+    // landing gets overridden (bottom-follow re-armed), so wait for it.
+    const landing = timeline.current;
+    if (
+      saved &&
+      landing &&
+      !landing.hasCompletedInitialLanding() &&
+      Date.now() - readySinceRef.current.at < LANDING_WAIT_MS
+    ) {
+      const timer = setTimeout(
+        () => setFallbackTick((tick) => tick + 1),
+        LANDING_POLL_MS,
+      );
+      return () => clearTimeout(timer);
+    }
+    if (!consumeSpotAnchor(channelId)) return;
     const handle = timeline.current;
     if (!saved) return;
     if (!handle) {
@@ -160,7 +210,7 @@ export function useReadingSpotPersistence({
     // Owned by the channel visit, not this effect run: a later re-run (late
     // arm, loading flicker) must not cut the guard short.
     endGuardRef.current = end;
-  }, [armedVersion, channelId, ready, timeline]);
+  }, [armedVersion, channelId, ready, timeline, messages, fallbackTick]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the guard ends when the channel visit ends
   React.useEffect(
     () => () => {
@@ -213,6 +263,9 @@ export function useReadingSpotPersistence({
     };
     const onReaderInput = () => {
       keepSavedUntilReaderRef.current = false;
+      // The reader acted while a restore still waited for history: they own
+      // the position now, so drop the pending restore and let saves resume.
+      if (isSpotAnchorArmed(channelId)) consumeSpotAnchor(channelId);
     };
     for (const type of READER_INPUT_EVENTS) {
       document.addEventListener(type, onReaderInput, true);

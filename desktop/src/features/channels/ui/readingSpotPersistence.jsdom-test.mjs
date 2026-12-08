@@ -26,7 +26,11 @@ const messages = [
   { id: "m4", createdAt: 40 },
 ];
 
-function fakeTimeline({ scrollTop = 100, floor = false } = {}) {
+function fakeTimeline({
+  scrollTop = 100,
+  floor = false,
+  landed = { value: true },
+} = {}) {
   const container = document.createElement("div");
   // Saves listen in the document capture phase, as for the live timeline.
   document.body.append(container);
@@ -40,6 +44,7 @@ function fakeTimeline({ scrollTop = 100, floor = false } = {}) {
       calls.push("capture");
       return { id: "m2", offset: -7, pixel: 100, neighbors: ["m1", "m4"] };
     },
+    hasCompletedInitialLanding: () => landed.value,
     restoreToMessage: (id, offset) => {
       calls.push(["restore", { id, offset }]);
       return true;
@@ -116,7 +121,7 @@ test("restores the saved anchor once and does nothing else", async () => {
   await view.unmount();
 });
 
-test("a deleted anchor restores to the nearest surviving message", async () => {
+test("a deleted anchor restores to the nearest surviving message after the history wait", async () => {
   reset();
   saveCommunityReadingAnchor("alpha", ALICE, "general", {
     id: "gone",
@@ -132,9 +137,51 @@ test("a deleted anchor restores to the nearest surviving message", async () => {
     messages,
     timeline,
   });
+  assert.equal(calls.filter((call) => call[0] === "restore").length, 0);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 4_100)));
   // Nearest surviving by created_at (38 -> m4), landed at the viewport top.
   const [, landing] = calls.find((call) => call[0] === "restore");
   assert.deepEqual(landing, { id: "m4", offset: 0 });
+  await view.unmount();
+});
+
+test("a restore never settles on the startup head before the history window arrives", async () => {
+  reset();
+  // The saved row (m2) is older than the persisted startup head (m7, m8).
+  saveCommunityReadingAnchor("alpha", ALICE, "general", {
+    id: "m2",
+    offset: -7,
+    createdAt: 20,
+    neighbors: ["m1", "m3"],
+  });
+  armSpotAnchor("alpha", ALICE, "general");
+  const head = [
+    { id: "m7", createdAt: 70 },
+    { id: "m8", createdAt: 80 },
+  ];
+  const { calls, timeline } = fakeTimeline();
+  const view = await mount({
+    channelId: "general",
+    isLoading: false,
+    messages: head,
+    timeline,
+  });
+  // Before the fix this landed on the nearest head row (m7) and consumed
+  // the anchor; the real window arriving later could never restore it.
+  assert.equal(calls.filter((call) => call[0] === "restore").length, 0);
+  await view.rerender({
+    channelId: "general",
+    isLoading: false,
+    messages: [
+      { id: "m1", createdAt: 10 },
+      { id: "m2", createdAt: 20 },
+      ...head,
+    ],
+    timeline,
+  });
+  const restores = calls.filter((call) => call[0] === "restore");
+  assert.equal(restores.length, 1);
+  assert.deepEqual(restores[0][1], { id: "m2", offset: -7 });
   await view.unmount();
 });
 
@@ -365,4 +412,33 @@ test("a carried-over legacy width is not re-adopted after reset; reset at defaul
   await act(async () => state.onResetWidth());
   assert.equal(localStorage.getItem("buzz.desktop.thread-panel-width"), null);
   await act(async () => second.unmount());
+});
+
+test("a restore waits for the timeline's own first landing, then wins", async () => {
+  reset();
+  saveCommunityReadingAnchor("alpha", ALICE, "general", {
+    id: "m2",
+    offset: -7,
+    createdAt: 20,
+    neighbors: [],
+  });
+  armSpotAnchor("alpha", ALICE, "general");
+  const landed = { value: false };
+  const { calls, timeline } = fakeTimeline({ landed });
+  const view = await mount({
+    channelId: "general",
+    isLoading: false,
+    messages,
+    timeline,
+  });
+  // Before the fix the restore ran here and the timeline's later bottom
+  // landing overrode it (the 11.5 RC 575 -> 593 failure).
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 250)));
+  assert.equal(calls.filter((call) => call[0] === "restore").length, 0);
+  landed.value = true;
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 250)));
+  const restores = calls.filter((call) => call[0] === "restore");
+  assert.equal(restores.length, 1);
+  assert.deepEqual(restores[0][1], { id: "m2", offset: -7 });
+  await view.unmount();
 });

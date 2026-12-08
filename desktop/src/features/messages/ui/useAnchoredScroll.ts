@@ -76,6 +76,8 @@ type UseAnchoredScrollResult = {
   highlightedMessageId: string | null;
   /** Imperative: scroll to bottom. */
   scrollToBottom: (behavior?: ScrollBehavior) => void;
+  /** True once the first landing after a reset (and its settling frame) ran. */
+  hasCompletedInitialLanding: () => boolean;
   /** Re-pins after a layout owner changes trailing geometry. Returns true when
    *  the hook handled the settlement, including a preserved pinned target. */
   settleAtBottomAfterLayout: () => boolean;
@@ -1020,12 +1022,18 @@ export function useAnchoredScroll({
     ],
   );
 
+  const hasCompletedInitialLanding = React.useCallback(
+    () => hasInitializedRef.current && mountPinRafIdRef.current === null,
+    [],
+  );
+
   return {
     onScroll,
     isAtBottom,
     newMessageCount,
     highlightedMessageId,
     scrollToBottom: scrollToBottomImperative,
+    hasCompletedInitialLanding,
     settleAtBottomAfterLayout,
     scrollToBottomOnNextUpdate,
     scrollToMessage: scrollToMessageImperative,
