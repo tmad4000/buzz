@@ -906,7 +906,6 @@ export function ChannelScreen({
   }, [activeChannelId, effectiveOpenThreadHeadId, handleSelectThreadReplyTarget, requireThreadEditResolution, setReplyFocus]);
   const openTimelineReply = React.useCallback((message: TimelineMessage, preserveOrder = false) => {
     if (!requireThreadEditResolution()) return;
-    if (flatTimeline && !preserveOrder) view.changeMode("threads");
     const reveal = flatTimeline || preserveOrder;
     handleCloseAgentSession();
     setChannelManagementOpen(false);
@@ -920,7 +919,7 @@ export function ChannelScreen({
     setEditTargetId(null);
     if (reveal || effectiveOpenThreadHeadId !== rootId)
       setExpandedThreadReplyIds(getThreadRouteTarget(message, timelineMessageById)?.expandedReplyIds ?? new Set());
-  }, [activeChannelId, effectiveOpenThreadHeadId, flatTimeline, handleCloseAgentSession, requireThreadEditResolution, setChannelManagementOpen, setOpenThreadHeadId, setProfilePanelPubkey, setReplyFocus, timelineMessageById, view.changeMode]);
+  }, [activeChannelId, effectiveOpenThreadHeadId, flatTimeline, handleCloseAgentSession, requireThreadEditResolution, setChannelManagementOpen, setOpenThreadHeadId, setProfilePanelPubkey, setReplyFocus, timelineMessageById]);
   const timelineView = React.useMemo(() => ({ initiator: showResults ? undefined : mainTimelineTargetMessageId && initiator ? { ...initiator, filter: "all" as const } : initiator, mode: view.mode, changeMode: changeChannelView, messagesById: timelineMessageById, loadingReplies: threadRepliesLoading, openReply: openTimelineReply, channelRead }), [initiator, showResults, mainTimelineTargetMessageId, view.mode, changeChannelView, timelineMessageById, threadRepliesLoading, openTimelineReply, channelRead]);
   // Replying in the channel is a deliberate read of what was loaded at that moment.
   const handleSendMessage = React.useCallback<typeof sendChannelMessage>(async (...args) => {
