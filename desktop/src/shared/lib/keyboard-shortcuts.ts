@@ -24,6 +24,14 @@ export type KeyboardShortcut = {
 export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
   // Navigation
   {
+    id: "global-quick-line",
+    label: "QuickLine",
+    description: "Open QuickLine to Paseo P2 (outside text editors)",
+    keys: "⇧⌘J",
+    keysWindows: "Shift+Ctrl+J",
+    category: "Navigation",
+  },
+  {
     id: "quick-search",
     label: "Quick search",
     description: "Open the search dialog",
