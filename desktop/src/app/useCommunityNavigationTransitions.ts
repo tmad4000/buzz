@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import * as React from "react";
 
 import type { deriveShellRoute } from "@/app/AppShell.helpers";
+import { freezeActiveSpot } from "@/features/communities/launchSpot";
 import type { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import {
   replaceCommunityDestinationRoute,
@@ -41,6 +42,7 @@ export function useCommunityNavigationTransitions({
   const saveActiveDestination = React.useCallback(() => {
     const activeCommunityId = communities.activeCommunity?.id;
     if (!activeCommunityId) return;
+    freezeActiveSpot();
     saveCommunityDestination(
       activeCommunityId,
       selectedView === "channel" && selectedChannelId

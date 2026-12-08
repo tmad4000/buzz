@@ -44,6 +44,8 @@ import {
 } from "./DirectMessageIntroAvatarStack";
 import { useSettleGatedPrependMessages } from "./useSettleGatedPrependMessages";
 
+const RESTORE_TO_MESSAGE_SETTLE_MS = 1_200;
+
 export type MessageTimelineHandle = {
   captureReadingPosition: () => TimelineReadingPosition | null;
   getReadingContainer: () => HTMLElement | null;
@@ -52,6 +54,12 @@ export type MessageTimelineHandle = {
   restoreReadingPosition: (
     snapshot: TimelineReadingPosition,
   ) => (() => void) | undefined;
+  /**
+   * Launch restore: land `messageId` with its top `offsetPx` below the
+   * viewport top. The virtualizer owns convergence (it re-asserts the index
+   * until rows are measured), so manual pixel loops cannot fight it.
+   */
+  restoreToMessage: (messageId: string, offsetPx: number) => boolean;
   scrollToBottomOnNextUpdate: () => void;
   settleAtBottom: () => boolean;
 };
@@ -538,6 +546,32 @@ const MessageTimelineBase = React.forwardRef<
             ) ?? false,
           finishRestoration,
         );
+      },
+      restoreToMessage: (messageId, offsetPx) => {
+        if (!timelineVirtualizerApi) {
+          const container = activeScrollContainerRef.current;
+          if (!container) return false;
+          restoreReadingPosition(
+            container,
+            {
+              id: messageId,
+              offset: offsetPx,
+              pixel: container.scrollTop,
+              neighbors: [],
+            },
+            messages.map((message) => message.id),
+            () => false,
+          );
+          return true;
+        }
+        const finish = timelineVirtualizerApi.beginReadingRestoration();
+        const landed = timelineVirtualizerApi.scrollToMessage(messageId, {
+          align: "start",
+          offset: -offsetPx,
+        });
+        // Keep bottom-follow and focus re-anchoring off while it converges.
+        window.setTimeout(finish, RESTORE_TO_MESSAGE_SETTLE_MS);
+        return landed;
       },
       scrollToBottomOnNextUpdate: prepareForOwnMessage,
       settleAtBottom: settleAtBottomAfterLayout,

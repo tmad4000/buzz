@@ -5,6 +5,7 @@ import { ProtectedGlobalOverlay } from "@protected-feature-components";
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { deriveShellRoute, markAllReadSources } from "@/app/AppShell.helpers";
+import { useLaunchSpotRestore } from "@/app/useLaunchSpotRestore";
 import { useTerminalContext } from "@/app/useTerminalContext";
 import { AppShellProvider } from "@/app/AppShellContext";
 import { AppShellOverlays, TerminalBootstrap } from "@/app/AppShellOverlays";
@@ -341,6 +342,21 @@ export function AppShell() {
     selectedView,
     sidebarChannels,
   ]);
+  const isSpotChannelAvailable = React.useCallback(
+    (channelId: string) =>
+      sidebarChannels.some((channel) => channel.id === channelId),
+    [sidebarChannels],
+  );
+  useLaunchSpotRestore({
+    channelsReady: channelsQuery.isSuccess && channelsQuery.dataUpdatedAt > 0,
+    communityId: communitiesHook.activeCommunity?.id,
+    goChannel,
+    isChannelAvailable: isSpotChannelAvailable,
+    pubkey: identityQuery.data?.pubkey,
+    search: location.search,
+    selectedChannelId,
+    selectedView,
+  });
   const [terminalContextOverride, setTerminalContextOverride] =
     React.useState<TerminalContextOverride | null>(null);
   const { activeChannel, terminalContext } = useTerminalContext({

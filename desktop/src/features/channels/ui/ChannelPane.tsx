@@ -80,6 +80,7 @@ import { isWelcomeExperienceChannel as isWelcomeExperience } from "@/features/on
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { channelChrome } from "@/shared/layout/chromeLayout";
 import { cn } from "@/shared/lib/cn";
+import { useReadingSpotPersistence } from "./useReadingSpotPersistence";
 const HUDDLE_TRANSCRIPT_ROOT_STYLE = {
   "--buzz-channel-content-top-padding": "0rem",
   "--channel-top-chrome-height": "0.25rem",
@@ -235,6 +236,12 @@ export const ChannelPane = React.memo(function ChannelPane({
   const activeChannelIdRef = React.useRef(activeChannelId);
   const channelPaneMountedRef = React.useRef(false);
   activeChannelIdRef.current = activeChannelId;
+  useReadingSpotPersistence({
+    channelId: isHuddleTranscript ? null : activeChannelId,
+    isLoading: isTimelineLoading,
+    messages,
+    timeline: messageTimelineRef,
+  });
   React.useEffect(() => {
     channelPaneMountedRef.current = true;
     return () => {
