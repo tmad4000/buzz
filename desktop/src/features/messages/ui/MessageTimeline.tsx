@@ -60,6 +60,8 @@ export type MessageTimelineHandle = {
    * until rows are measured), so manual pixel loops cannot fight it.
    */
   restoreToMessage: (messageId: string, offsetPx: number) => boolean;
+  /** True once the timeline's own first landing has run; a restore waits. */
+  hasCompletedInitialLanding: () => boolean;
   scrollToBottomOnNextUpdate: () => void;
   settleAtBottom: () => boolean;
 };
@@ -392,6 +394,7 @@ const MessageTimelineBase = React.forwardRef<
     scrollToBottom,
     scrollToBottomOnNextUpdate,
     settleAtBottomAfterLayout,
+    hasCompletedInitialLanding,
     scrollToMessage,
     onVirtualizerAtBottomStateChange,
   } = useAnchoredScroll({
@@ -573,12 +576,14 @@ const MessageTimelineBase = React.forwardRef<
         window.setTimeout(finish, RESTORE_TO_MESSAGE_SETTLE_MS);
         return landed;
       },
+      hasCompletedInitialLanding,
       scrollToBottomOnNextUpdate: prepareForOwnMessage,
       settleAtBottom: settleAtBottomAfterLayout,
     }),
     [
       prepareForOwnMessage,
       settleAtBottomAfterLayout,
+      hasCompletedInitialLanding,
       scrollToMessage,
       timelineVirtualizerApi,
       activeScrollContainerRef,

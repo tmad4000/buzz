@@ -246,6 +246,15 @@ export function isSpotAnchorPending(channelId: string): boolean {
   return armedAnchor?.scope === id && armedAnchor.channelId === channelId;
 }
 
+/** Whether `channelId` holds the active scope's armed anchor (no consume). */
+export function isSpotAnchorArmed(channelId: string): boolean {
+  if (!activeScope || !armedAnchor) return false;
+  return (
+    armedAnchor.channelId === channelId &&
+    armedAnchor.scope === scopeId(activeScope.communityId, activeScope.pubkey)
+  );
+}
+
 /** One-shot: the armed channel's anchor is restored at most once. */
 export function consumeSpotAnchor(channelId: string): boolean {
   if (!activeScope || !armedAnchor) return false;
