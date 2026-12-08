@@ -1,6 +1,8 @@
 import type { MessageThreadPanelProps } from "./MessageThreadPanel.types";
-import { useFeatureEnabled } from "@/shared/features";
-import { threadParentQuote } from "../lib/threadParentQuote";
+import { needsParentQuote } from "../lib/threadParentQuote";
+import { hasNestedReplies } from "../lib/flatThreadView";
+import { ThreadOrderSetting } from "./ThreadOrderSetting";
+import { useDeliberateRows, useFlatThreadPanel } from "./useFlatThreadPanel";
 import { buildThreadRoutingEntries } from "../lib/threadRouting";
 import { useThreadReplyRenderItems } from "./useThreadReplyRenderItems";
 import { useAppShell } from "@/app/AppShellContext";
@@ -16,9 +18,11 @@ import {
 } from "./useVisibleThreadReplies";
 import { ThreadWindowRange } from "./ThreadWindowRange";
 import { useThreadDisplayPolicy } from "./useThreadDisplayPolicy";
-import { sidebarVisualMessage } from "@/features/messages/lib/unreadSidebar";
+import { useThreadForkLayout } from "./useThreadForkLayout";
 import {
   getThreadReplyIndentRem,
+  THREAD_FOCUS_LEVEL_CAP,
+  THREAD_NARROW_LEVEL_CAP,
   THREAD_REPLY_BODY_OFFSET_REM,
 } from "@/features/messages/lib/threadTreeLayout";
 import { useUnreadSidebarThread } from "./useUnreadSidebarThread";
@@ -146,7 +150,6 @@ export function MessageThreadPanel({
   autoSendDraftKey = null,
   onAutoSubmitComplete,
 }: MessageThreadPanelProps) {
-  const agentReplyUx = useFeatureEnabled("agentReplyUx");
   const threadBodyRef = React.useRef<HTMLDivElement>(null);
   const threadContentRef = React.useRef<HTMLDivElement>(null);
   const threadComposerWrapperRef = React.useRef<HTMLDivElement>(null);
@@ -314,7 +317,15 @@ export function MessageThreadPanel({
     ],
   );
 
-  const runProjection = opening.project(sidebar.entries);
+  const nested = opening.project(sidebar.entries);
+  const { flat, setFlat, runProjection } = useFlatThreadPanel({
+    enabled: hasStoredDisclosure,
+    currentPubkey,
+    channelId,
+    root: threadHeadId,
+    index: sidebar.index,
+    nested,
+  });
   const effectiveReplies = hasStoredDisclosure
     ? runProjection.entries
     : threadReplies;
@@ -338,7 +349,8 @@ export function MessageThreadPanel({
       jump: (id) => scrollToMessage(id, { highlight: true }),
     }),
   });
-  const useBoundedReplyWindow = hasStoredDisclosure && !useOpeningDefaults;
+  const useBoundedReplyWindow =
+    hasStoredDisclosure && (flat || !useOpeningDefaults);
   const rowWindow = useThreadRowWindow(
     effectiveReplies,
     `${channelId}:${currentPubkey}:${threadHeadId}`,
@@ -368,7 +380,7 @@ export function MessageThreadPanel({
     [deferredThreadReplies, scrollTargetId, threadHeadId],
   );
   const isThreadHeadRepliesCollapsed = hasStoredDisclosure
-    ? !sidebarExpanded.has(threadHeadId ?? "")
+    ? !flat && !sidebarExpanded.has(threadHeadId ?? "")
     : collapsedThreadHeadId === threadHeadId && !scrollTargetIsVisibleReply;
 
   const visibleReadRows = React.useMemo(
@@ -399,9 +411,17 @@ export function MessageThreadPanel({
     threadHeadId,
     visibleReadRows,
   );
+  const deliberateRows = useDeliberateRows(
+    flat,
+    readMode,
+    sidebarExpanded.has(threadHeadId ?? "")
+      ? nested.entries.filter(({ message }) => !nested.runs.has(message.id))
+      : EMPTY_THREAD_REPLIES,
+    visibleReadRows,
+  );
   useVisibleThreadReplies(
     threadBodyRef,
-    visibleReadRows,
+    deliberateRows,
     onSidebarRepliesRevealed,
     threadHeadId ?? "",
     `${channelId}:${currentPubkey}:${threadHeadId}`,
@@ -440,21 +460,24 @@ export function MessageThreadPanel({
     isFocusMode &&
     (threadRepliesPending || repliesRenderState === "list");
 
-  const threadMessages = React.useMemo(
-    () => deferredThreadReplies.map((entry) => entry.message),
-    [deferredThreadReplies],
+  const { placements, rows: layoutReplies } = useThreadForkLayout(
+    sidebar.index,
+    threadHeadId,
+    isSidebar ? THREAD_NARROW_LEVEL_CAP : THREAD_FOCUS_LEVEL_CAP,
+    deferredThreadReplies,
+    flat,
   );
   const shouldShowThreadBranchGuides = React.useMemo(
-    () => !isSidebar && hasNestedThreadBranches(deferredThreadReplies),
-    [deferredThreadReplies, isSidebar],
+    () => !isSidebar && hasNestedThreadBranches(layoutReplies),
+    [layoutReplies, isSidebar],
   );
   const { highlightedBranch, threadReplyRenderItems } =
     useThreadReplyRenderItems({
-      deferredThreadReplies,
+      deferredThreadReplies: layoutReplies,
       firstUnreadReplyId,
       hoveredCollapseBranchId,
       isHuddleTranscript,
-      isSidebar,
+      isSidebar: isSidebar || flat,
       threadHead,
       threadHeadId,
     });
@@ -474,7 +497,7 @@ export function MessageThreadPanel({
       threadRepliesPending ||
       !opening.readyToPosition ||
       repliesRenderState === "pending",
-    messages: threadMessages,
+    messages: paintedRows,
     highlightTargetMessage: scrollTargetHighlights,
     onTargetReached: () => {
       opening.positionDone();
@@ -539,6 +562,11 @@ export function MessageThreadPanel({
         next.focus({ preventScroll: true });
       }
     });
+  };
+  /** Folded replies between two rows mean neither is directly above the other. */
+  const rowAboveId = (index: number) => {
+    const above = layoutReplies[index - 1]?.message.id ?? null;
+    return above && !runProjection.runs.has(above) ? above : null;
   };
   const compactSummary = (
     message: TimelineMessage,
@@ -653,6 +681,7 @@ export function MessageThreadPanel({
         )}
 
         {hasStoredDisclosure &&
+        !flat &&
         sidebarExpanded.has(threadHead.id) &&
         deferredThreadReplies.length > 0 ? (
           <button
@@ -793,6 +822,8 @@ export function MessageThreadPanel({
                       <div
                         className={cn(
                           "flex flex-col gap-0",
+                          placements.get(entry.message.id)
+                            ?.startsConversation && "mt-3",
                           entry.summary &&
                             "group/message rounded-2xl px-0 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                         )}
@@ -813,35 +844,14 @@ export function MessageThreadPanel({
                           </button>
                         ) : null}
                         {showUnreadDivider ? <UnreadDivider /> : null}
-                        {isSidebar &&
-                        !agentReplyUx &&
-                        entry.message.depth > 2 &&
-                        !(
-                          channelId &&
-                          onJumpToThreadMessage &&
-                          threadParentQuote(
-                            entry.message,
-                            sidebar.index.messageById,
-                            channelId,
-                          )
-                        ) ? (
-                          <div
-                            className="min-w-0 pt-2 text-xs text-muted-foreground"
-                            style={{
-                              marginInlineStart: `${getThreadReplyIndentRem(2) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
-                            }}
-                            data-testid="sidebar-reply-context"
-                          >
-                            <span className="inline-block max-w-full truncate rounded-full bg-muted px-2 py-0.5">
-                              Replying to{" "}
-                              {sidebar.index.messageById.get(
-                                entry.message.parentId ?? "",
-                              )?.author ?? "earlier reply"}
-                            </span>
-                          </div>
-                        ) : null}
                         <MessageThreadRow
                           inThreadPanel
+                          showParentQuote={needsParentQuote(
+                            entry.message,
+                            threadHeadId,
+                            rowAboveId(index),
+                            placements.get(entry.message.id),
+                          )}
                           parentMessages={sidebar.index.messageById}
                           onJumpToThreadMessage={onJumpToThreadMessage}
                           highlighted={
@@ -877,11 +887,7 @@ export function MessageThreadPanel({
                           }
                           isContinuation={isContinuation}
                           isUnread={isMessageUnreadById?.(entry.message.id)}
-                          message={
-                            isSidebar
-                              ? sidebarVisualMessage(entry.message)
-                              : entry.message
-                          }
+                          message={entry.message}
                           onCollapseDepthGuide={handleCollapseDepthGuide}
                           onCollapseDepthGuideHoverChange={
                             handleCollapseBranchHoverChange
@@ -938,6 +944,7 @@ export function MessageThreadPanel({
                           )}
                         />
                         {hasStoredDisclosure &&
+                        !flat &&
                         sidebarExpanded.has(entry.message.id) &&
                         sidebarMessages.some(
                           (m) => m.parentId === entry.message.id,
@@ -948,7 +955,7 @@ export function MessageThreadPanel({
                             data-testid="sidebar-hide-branch"
                             data-thread-head-id={entry.message.id}
                             style={{
-                              marginInlineStart: `${getThreadReplyIndentRem(Math.min(2, entry.message.depth)) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
+                              marginInlineStart: `${getThreadReplyIndentRem(entry.message.depth) + THREAD_REPLY_BODY_OFFSET_REM}rem`,
                             }}
                             className="h-7 text-xs text-muted-foreground hover:text-foreground"
                             onClick={() => toggleSidebarBranch(entry.message)}
@@ -1148,6 +1155,12 @@ export function MessageThreadPanel({
           isHuddleTranscript ? undefined : (
             <MessageThreadPanelHeader
               headerLeading={headerLeading}
+              headerTrailing={
+                hasStoredDisclosure &&
+                (flat || hasNestedReplies(sidebar.index, threadHead.id)) ? (
+                  <ThreadOrderSetting flat={flat} onChange={setFlat} />
+                ) : null
+              }
               headerTitle={headerTitle}
               headerTitleAriaLabel={headerTitleAriaLabel}
               isFocusMode={isFocusMode}

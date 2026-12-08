@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rankThreadDestinations } from "./threadRouting.ts";
+import {
+  rankThreadDestinations,
+  resolveManualThreadDestination,
+} from "./threadRouting.ts";
 const entry = (id, body, createdAt = 100, extra = {}) => ({
   message: {
     id,
@@ -118,4 +121,46 @@ test("a subthread scope excludes ancestors and sibling branches; cycles terminat
     rankThreadDestinations(entries, "release", 10, "loop-a").length,
     1,
   );
+});
+
+test("manual search reaches beyond suggestions while excluding descendants of a different root", () => {
+  const roots = Array.from({ length: 15 }, (_, i) =>
+    entry(`other-${i}`, "Other topic", i + 10),
+  );
+  const entries = [
+    ...roots,
+    entry("old", "A release archive", 1),
+    entry("child", "Private aside", 5, { parentId: "old" }),
+  ];
+  assert.deepEqual(
+    rankThreadDestinations(entries, "", 30, undefined, "rel arch").map(
+      (row) => row.id,
+    ),
+    ["old"],
+  );
+  assert.deepEqual(
+    rankThreadDestinations(entries, "", 30, "old", "priv").map((row) => row.id),
+    ["child"],
+  );
+  assert.deepEqual(
+    rankThreadDestinations(entries, "", 30, "other-1", "priv"),
+    [],
+  );
+  assert.equal(
+    rankThreadDestinations(entries, "", 30, undefined, "other").length,
+    12,
+  );
+  assert.deepEqual(
+    resolveManualThreadDestination(
+      "child",
+      { headId: "old", rootEventId: "old" },
+      entries,
+    ),
+    { parentEventId: "child", threadHeadId: "old" },
+  );
+  assert.equal(
+    resolveManualThreadDestination("child", undefined, entries),
+    undefined,
+  );
+  assert.equal(resolveManualThreadDestination(null, undefined, entries), null);
 });

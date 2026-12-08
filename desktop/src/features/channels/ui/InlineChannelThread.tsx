@@ -1,4 +1,13 @@
 import { buildThreadRoutingEntries } from "@/features/messages/lib/threadRouting";
+import {
+  buildFlatThreadEntries,
+  hasNestedReplies,
+} from "@/features/messages/lib/flatThreadView";
+import {
+  ThreadOrderSetting,
+  useFlatThreadView,
+} from "@/features/messages/ui/ThreadOrderSetting";
+import { useDeliberateRows } from "@/features/messages/ui/useFlatThreadPanel";
 import * as React from "react";
 import { useThreadDisclosureFocus } from "@/features/messages/ui/useThreadDisclosureFocus";
 import { PanelRight, ChevronDown, ChevronRight } from "lucide-react";
@@ -12,11 +21,13 @@ import {
   THREAD_EXPANSION_CHANGED,
   type ThreadExpansionChange,
 } from "@/features/messages/lib/threadExpansionStorage";
+import { needsParentQuote } from "@/features/messages/lib/threadParentQuote";
+import { completeThreadAncestors } from "@/features/messages/lib/unreadSidebar";
+import { useThreadForkLayout } from "@/features/messages/ui/useThreadForkLayout";
 import {
-  completeThreadAncestors,
-  sidebarVisualMessage,
-} from "@/features/messages/lib/unreadSidebar";
-import { THREAD_REPLY_ROW_MARGIN_INLINE_REM } from "@/features/messages/lib/threadTreeLayout";
+  THREAD_NARROW_LEVEL_CAP,
+  THREAD_REPLY_ROW_MARGIN_INLINE_REM,
+} from "@/features/messages/lib/threadTreeLayout";
 import type { TimelineMessage } from "@/features/messages/types";
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
 import type { MessageComposerProps } from "@/features/messages/ui/MessageComposer.types";
@@ -294,7 +305,37 @@ function InlineThreadContent({
   const [extra, setExtra] = React.useState(0);
   const [showAll, setShowAll] = React.useState(false);
   const limit = (mobile ? 4 : 8) + extra;
-  const rootOpen = thread.expanded.has(root.id);
+  const { flat, setFlat } = useFlatThreadView(
+    currentPubkey,
+    channel.id,
+    root.id,
+  );
+  const [jumped, setJumped] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!jumped) return;
+    const timer = window.setTimeout(() => setJumped(null), 2_000);
+    return () => window.clearTimeout(timer);
+  }, [jumped]);
+  const jumpInline = React.useCallback(
+    (rootId: string, messageId: string) => {
+      const row = region.current?.querySelector(
+        `[data-message-id="${CSS.escape(messageId)}"]`,
+      );
+      if (!row) {
+        onJumpToThreadMessage?.(rootId, messageId);
+        return;
+      }
+      row.scrollIntoView({ block: "center" });
+      setJumped(messageId);
+    },
+    [onJumpToThreadMessage],
+  );
+  const rootOpen = flat || thread.expanded.has(root.id);
+  const available = React.useMemo(
+    () =>
+      flat ? buildFlatThreadEntries(thread.index, root.id) : thread.entries,
+    [flat, thread.index, thread.entries, root.id],
+  );
   const previewIds = React.useMemo(() => {
     if (!previewTarget || showAll) return null;
     const parents = completeThreadAncestors(
@@ -307,27 +348,45 @@ function InlineThreadContent({
   const entries = React.useMemo(
     () =>
       rootOpen
-        ? thread.entries
+        ? available
             .filter((entry) => !previewIds || previewIds.has(entry.message.id))
             .slice(0, limit)
         : [],
-    [rootOpen, thread.entries, previewIds, limit],
+    [rootOpen, available, previewIds, limit],
+  );
+  const { placements, rows: layoutEntries } = useThreadForkLayout(
+    thread.index,
+    root.id,
+    THREAD_NARROW_LEVEL_CAP,
+    entries,
+    flat,
   );
   const rows = React.useMemo(
     () => entries.map((entry) => entry.message),
     [entries],
   );
   const { readMode } = useAppShell();
+  // Exactly the rows the nested view would render, preview and limit included.
+  const nestedShown = React.useMemo(
+    () =>
+      flat && thread.expanded.has(root.id)
+        ? thread.entries
+            .filter(({ message }) => !previewIds || previewIds.has(message.id))
+            .slice(0, limit)
+        : [],
+    [flat, thread.expanded, thread.entries, root.id, previewIds, limit],
+  );
+  const deliberateRows = useDeliberateRows(flat, readMode, nestedShown, rows);
   const region = React.useRef<HTMLDivElement>(null);
   useVisibleThreadReplies(
     region,
-    rows,
+    deliberateRows,
     onRepliesRevealed,
     canonicalRoot,
     `${scope}:${root.id}`,
-    { mode: readMode, revealedAt },
+    { mode: readMode, revealedAt, painted: rows },
   );
-  const more = thread.entries.length > entries.length || query.hasNextPage;
+  const more = available.length > entries.length || query.hasNextPage;
   return (
     <>
       {query.isPending ? (
@@ -356,25 +415,53 @@ function InlineThreadContent({
           Show replies
         </button>
       ) : null}
+      {flat || hasNestedReplies(thread.index, root.id) ? (
+        <div className="mb-1 flex justify-end px-3">
+          <ThreadOrderSetting
+            flat={flat}
+            label={`Order of replies to ${root.author}`}
+            onChange={setFlat}
+          />
+        </div>
+      ) : null}
       <div
         ref={region}
         data-testid="inline-thread-replies"
         className="max-sm:[&_[data-testid=message-body]]:pt-4"
       >
-        {entries.map(({ message }) => {
+        {layoutEntries.map(({ message }, position) => {
           const stats = thread.index.descendantStatsByMessageId.get(message.id);
-          const hasChildren = (stats?.descendantCount ?? 0) > 0;
+          const hasChildren = !flat && (stats?.descendantCount ?? 0) > 0;
           const open = thread.expanded.has(message.id);
           return (
-            <div key={message.renderKey ?? message.id}>
-              <span className="sr-only">Reply depth {message.depth}</span>
+            <div
+              key={message.renderKey ?? message.id}
+              className={
+                placements.get(message.id)?.startsConversation
+                  ? "mt-3"
+                  : undefined
+              }
+            >
+              {flat ? null : (
+                <span className="sr-only">Reply depth {message.depth}</span>
+              )}
               <MessageThreadRow
                 parentMessages={thread.index.messageById}
-                onJumpToThreadMessage={onJumpToThreadMessage}
+                inThreadPanel
+                showParentQuote={needsParentQuote(
+                  message,
+                  root.id,
+                  layoutEntries[position - 1]?.message.id ?? null,
+                  placements.get(message.id),
+                )}
+                highlighted={message.id === jumped}
+                onJumpToThreadMessage={
+                  flat ? jumpInline : onJumpToThreadMessage
+                }
                 channelId={channel.id}
                 actionBarPlacement="inside"
                 currentPubkey={currentPubkey}
-                message={sidebarVisualMessage(message)}
+                message={message}
                 profiles={combinedProfiles}
                 showDepthGuides={false}
                 onReply={setReplyTarget}
@@ -418,7 +505,7 @@ function InlineThreadContent({
             setShowAll(true);
             setExtra((value) => value + 20);
             if (
-              thread.entries.length < limit + 20 &&
+              available.length < limit + 20 &&
               query.hasNextPage &&
               !query.isFetchingNextPage
             )
@@ -429,7 +516,7 @@ function InlineThreadContent({
             ? "Loading more replies…"
             : query.hasNextPage
               ? "More replies"
-              : `Show ${Math.min(20, thread.entries.length - entries.length)} more replies`}
+              : `Show ${Math.min(20, available.length - entries.length)} more replies`}
         </button>
       ) : null}
       {data.missingRange && !query.isError ? (
@@ -456,7 +543,7 @@ function InlineThreadContent({
       !query.isError &&
       !data.missingRange &&
       rootOpen &&
-      thread.entries.length === 0 &&
+      available.length === 0 &&
       summary.replyCount > 0 ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">
           {summary.replyCount > 0
@@ -467,6 +554,7 @@ function InlineThreadContent({
       <MessageComposer
         autoFocus={focusReply}
         compactWhenEmpty
+        compactHidesDestination
         accessibleLabel={`Reply in thread to ${root.author}`}
         channelId={channel.id}
         channelName={channel.name}

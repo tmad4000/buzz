@@ -40,7 +40,7 @@ import { useMentions } from "@/features/messages/lib/useMentions";
 import { getPersistentAgentAudienceScope } from "@/features/messages/lib/persistentAgentAudience";
 import { setKeepMentionedAgentsPinned } from "@/features/messages/lib/autoPinMentionedAgentsPreference";
 import { useIdentityQuery } from "@/shared/api/hooks";
-import { CUSTOM_EMOJI_NODE_NAME } from "@/features/messages/lib/customEmojiNode";
+import { useComposerEmojiInsert } from "./useComposerEmojiInsert";
 import {
   type AutocompleteEdit,
   type LinkSelectionInfo,
@@ -75,8 +75,11 @@ import { prepareBackgroundLinkPreviews } from "@/features/messages/lib/linkPrevi
 import { useComposerLinkPreviews } from "./useComposerLinkPreviews";
 import { useAddressedAgentMentionRestore } from "./useAddressedAgentMentionRestore";
 import { scheduleSettleGatedAutoSubmit } from "./messageComposerAutoSubmit";
-import { resolveNestedRoutingTarget } from "../lib/threadRouting";
-import { SendToThreadPicker } from "./SendToThreadPicker";
+import { resolveManualThreadDestination } from "../lib/threadRouting";
+import {
+  composerThreadDestinationControl,
+  useComposerThreadDestination,
+} from "./ComposerThreadDestination";
 import type { MessageComposerProps } from "./MessageComposer.types";
 function MessageComposerImpl({
   audienceContext = null,
@@ -85,6 +88,7 @@ function MessageComposerImpl({
   channelType = null,
   containerClassName,
   compactWhenEmpty = false,
+  compactHidesDestination = false,
   accessibleLabel,
   layoutMode = "standalone",
   disabled = false,
@@ -149,6 +153,16 @@ function MessageComposerImpl({
   const durableOutbox = outboxView.enabled;
   const effectiveDraftKey = draftKey ?? channelId;
   const ownerPubkey = identityQuery.data?.pubkey ?? null;
+  const routing = useComposerThreadDestination([
+    outboxView.relayUrl,
+    ownerPubkey,
+    channelId,
+    effectiveDraftKey,
+    threadRoutingScope?.headId,
+    // Starting a reply or edit ends the chosen destination.
+    replyTarget?.id,
+    editTarget?.id,
+  ]);
   const audienceScope =
     audienceContext && channelId && ownerPubkey
       ? getPersistentAgentAudienceScope({
@@ -571,36 +585,13 @@ function MessageComposerImpl({
     ],
   );
   // ── Emoji insertion ─────────────────────────────────────────────────
-  const insertEmoji = React.useCallback(
-    (emoji: string) => {
-      if (!richText.editor) return;
-      const match = /^:([^:\s]+):$/.exec(emoji);
-      const shortcode = match?.[1]?.toLowerCase();
-      const known =
-        shortcode &&
-        customEmoji.some((e) => e.shortcode.toLowerCase() === shortcode);
-      if (known && shortcode) {
-        richText.editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: CUSTOM_EMOJI_NODE_NAME,
-            attrs: {
-              shortcode,
-              src:
-                customEmoji.find((e) => e.shortcode.toLowerCase() === shortcode)
-                  ?.url ?? "",
-            },
-          })
-          .insertContent(" ")
-          .run();
-      } else {
-        richText.editor.chain().focus().insertContent(emoji).run();
-      }
+  const insertEmoji = useComposerEmojiInsert(
+    richText.editor,
+    customEmoji,
+    React.useCallback(() => {
       setIsEmojiPickerOpen(false);
       mentions.clearMentions();
-    },
-    [richText.editor, mentions.clearMentions, customEmoji],
+    }, [mentions.clearMentions]),
   );
   const mentionPicker = useComposerMentionPicker({
     mentions,
@@ -687,24 +678,31 @@ function MessageComposerImpl({
       ) {
         return;
       }
-      let capturedThreadContext: ReturnType<
-        NonNullable<MessageComposerProps["onCaptureSendContext"]>
-      > = null;
-      if (id === undefined) {
-        capturedThreadContext = onCaptureSendContext?.() ?? null;
-      } else if (threadRoutingScope) {
-        if (effectiveDraftKeyRef.current !== effectiveDraftKey) return;
-        const chosen = resolveNestedRoutingTarget(
-          threadRoutingScope,
-          threadRoutingEntries ?? [],
-          id,
-        );
-        if (!chosen) return;
-        capturedThreadContext = { ...onCaptureSendContext?.(), ...chosen };
-      } else {
-        capturedThreadContext =
-          id === null ? null : { parentEventId: id, threadHeadId: id };
-      }
+      // A chosen destination only counts while its picker is offered: not
+      // during an in-place reply or an edit, where the picker is hidden.
+      const choice =
+        id === undefined && threadRoutingEntries && !editTargetRef.current
+          ? routing.destination
+          : null;
+      const destinationId = choice ? choice.id : id;
+      if (
+        destinationId !== undefined &&
+        effectiveDraftKeyRef.current !== effectiveDraftKey
+      )
+        return;
+      const manual = resolveManualThreadDestination(
+        destinationId,
+        threadRoutingScope,
+        threadRoutingEntries,
+      );
+      if (manual === undefined) return;
+      const capturedThreadContext =
+        destinationId === undefined
+          ? (onCaptureSendContext?.() ?? null)
+          : manual && {
+              ...(threadRoutingScope && onCaptureSendContext?.()),
+              ...manual,
+            };
       if (
         capturedThreadContext !== null &&
         !capturedThreadContext.parentEventId
@@ -712,8 +710,8 @@ function MessageComposerImpl({
         return;
       }
       const onPublished =
-        typeof id === "string" && !threadRoutingScope
-          ? onCaptureRoutedSend?.(id)
+        typeof destinationId === "string" && !threadRoutingScope
+          ? onCaptureRoutedSend?.(destinationId)
           : undefined;
       presentationRef.current?.setLocked(true);
       isSubmitLockedRef.current = true;
@@ -727,6 +725,7 @@ function MessageComposerImpl({
           : prepareBackgroundLinkPreviews(getLiveLinkPreviewCandidates());
         await mentionSendFlow.sendMessageWithMentionFlow({
           onPublished,
+          onAccepted: choice ? routing.clear : undefined,
           addressedAgentPubkeys: persistentAudience.pubkeys,
           capturedChannelId: channelId,
           capturedThreadContext,
@@ -753,6 +752,8 @@ function MessageComposerImpl({
     },
     [
       onCaptureRoutedSend,
+      routing.destination,
+      routing.clear,
       threadRoutingScope,
       threadRoutingEntries,
       channelId,
@@ -820,7 +821,7 @@ function MessageComposerImpl({
   // Tiptap handles formatting shortcuts (⌘B, ⌘I, etc.) natively.
   // Plain Enter → submit is now handled inside the Tiptap `submitOnEnter`
   // extension (fires before ProseMirror's splitBlock). This wrapper only
-  // handles autocomplete arrow/enter keys and Escape for edit mode.
+  // handles autocomplete arrow/enter keys and Escape for edit and reply.
   const handleEditorKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (handleAlwaysAddressShortcut(event)) return;
@@ -879,6 +880,10 @@ function MessageComposerImpl({
         onCancelEdit();
         return;
       }
+      if (event.key === "Escape" && replyTarget && !editTargetRef.current) {
+        event.preventDefault();
+        onCancelReply?.();
+      }
     },
     [
       handleAlwaysAddressShortcut,
@@ -894,6 +899,8 @@ function MessageComposerImpl({
       linkEditor.focusCardFirstControl,
       isDeferredEditPending,
       onCancelEdit,
+      onCancelReply,
+      replyTarget,
     ],
   );
   useComposerPasteHandler({
@@ -902,14 +909,24 @@ function MessageComposerImpl({
     setPendingImeta: voiceNote.setPendingImetaWhenIdle,
     uploadFile: voiceNote.uploadFileWhenIdle,
   });
-  const sendDisabled =
+  const hasDraft =
+    !isContentEmpty ||
+    media.pendingImeta.length > 0 ||
+    media.queuedAttachments.length > 0;
+  const cannotSend =
     composerDisabled ||
     media.isUploading ||
     voiceNote.status !== "idle" ||
-    mentionSendFlow.isPreparingMentionSend ||
-    (isContentEmpty &&
-      media.pendingImeta.length === 0 &&
-      media.queuedAttachments.length === 0);
+    mentionSendFlow.isPreparingMentionSend;
+  const destinationControl = composerThreadDestinationControl(routing, {
+    entries: editTarget ? undefined : threadRoutingEntries,
+    disabled: cannotSend || isSubmitLocked || (!durableOutbox && isSending),
+    scope: threadRoutingScope,
+    getDraft: syncComposerContentFromEditor,
+    hasDraft,
+    focusDraft: richText.focusEnd,
+    send: submitMessage,
+  });
   const handleCaptureSelection = React.useCallback(() => {}, []);
   const handlePaperclipClick = React.useCallback(() => {
     if (!voiceNote.hasAttachmentRef.current) void media.handlePaperclip();
@@ -933,6 +950,9 @@ function MessageComposerImpl({
     !linkEditor.isCardOpen &&
     !linkEditor.isDialogOpen &&
     !isAutocompleteOpenRef.current;
+  // Inline threads stay compact (11.2) unless a destination is chosen.
+  const offerPicker = routing.destination || !compactHidesDestination;
+  const hideToolbar = compact && !(destinationControl && offerPicker);
   React.useEffect(() => {
     if (accessibleLabel)
       richText.editor?.view.dom.setAttribute("aria-label", accessibleLabel);
@@ -1080,7 +1100,7 @@ function MessageComposerImpl({
             >
               <EditorContent editor={richText.editor} />
             </div>
-            <div hidden={compact}>
+            <div hidden={hideToolbar}>
               <ComposerDockToolbar
                 addressedAgents={
                   editTarget == null && !composerDisabled ? lockedAgents : []
@@ -1088,26 +1108,12 @@ function MessageComposerImpl({
                 autoPinConfirmationTitle={autoPinConfirmationTitle}
                 layoutMode={layoutMode}
                 composerDisabled={composerDisabled}
+                compact={compact}
                 editor={richText.editor}
                 extraActions={
                   <>
-                    {toolbarExtraActions}
-                    {threadRoutingEntries && editTarget == null ? (
-                      <SendToThreadPicker
-                        key={`${channelId}:${effectiveDraftKey}:${threadRoutingScope?.headId ?? "main"}`}
-                        entries={threadRoutingEntries}
-                        threadHeadId={threadRoutingScope?.headId}
-                        disabled={
-                          sendDisabled ||
-                          isSubmitLocked ||
-                          (!durableOutbox && isSending)
-                        }
-                        getDraft={syncComposerContentFromEditor}
-                        onPick={(id) => {
-                          void submitMessage(id);
-                        }}
-                      />
-                    ) : null}
+                    {!compact && toolbarExtraActions}
+                    {destinationControl}
                   </>
                 }
                 wrapControls={Boolean(threadRoutingScope)}
@@ -1138,7 +1144,7 @@ function MessageComposerImpl({
                 onVoiceNote={voiceNote.toggle}
                 onRemoveAddressedAgent={removeAddressedAgent}
                 pulseVersionByPubkey={addressPulse.pulseVersionByPubkey}
-                sendDisabled={sendDisabled}
+                sendDisabled={cannotSend || !hasDraft}
                 shakeVersionByPubkey={addressPulse.shakeVersionByPubkey}
               />
             </div>

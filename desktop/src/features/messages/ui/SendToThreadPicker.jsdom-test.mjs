@@ -3,6 +3,10 @@ import { test } from "node:test";
 import React, { act } from "react";
 import { render, fireEvent, within, cleanup } from "@testing-library/react";
 import { SendToThreadPicker } from "./SendToThreadPicker.tsx";
+import {
+  composerThreadDestinationControl,
+  useComposerThreadDestination,
+} from "./ComposerThreadDestination.tsx";
 
 test("simultaneous picker instances keep candidates, choice and disabled ownership local", async () => {
   const calls = [];
@@ -142,6 +146,97 @@ test("nested picker excludes foreign branches and offers explicit root fallback 
       ),
     );
     assert.deepEqual(calls, [null]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("empty draft can choose an exact scoped destination by search, return focus, and clear or switch account", async () => {
+  const calls = [];
+  const rows = [
+    "A release archive",
+    "Other topic",
+    "Third topic",
+    "Fourth topic",
+  ].map((body, index) => ({
+    message: {
+      id: String(index),
+      kind: 9,
+      body,
+      author: "Paseo",
+      createdAt: index + 1,
+    },
+    summary: null,
+  }));
+  function Fixture({ owner }) {
+    const routing = useComposerThreadDestination([
+      "community",
+      owner,
+      "channel",
+      "draft",
+    ]);
+    const input = React.useRef(null);
+    const [draft, setDraft] = React.useState("");
+    return React.createElement(
+      "form",
+      null,
+      React.createElement("input", {
+        "aria-label": "Draft",
+        ref: input,
+        value: draft,
+        onChange: (event) => setDraft(event.target.value),
+      }),
+      composerThreadDestinationControl(routing, {
+        disabled: false,
+        entries: rows,
+        focusDraft: () => input.current.focus(),
+        getDraft: () => draft,
+        hasDraft: Boolean(draft),
+        send: (id) => calls.push(id),
+      }),
+    );
+  }
+  const view = render(React.createElement(Fixture, { owner: "me" }));
+  try {
+    const trigger = view.getByRole("button", { name: /Send to thread/ });
+    await act(async () => fireEvent.click(trigger));
+    const search = view.getByRole("searchbox", { name: "Search threads" });
+    assert.equal(document.activeElement, search);
+    assert.doesNotMatch(view.getByRole("menu").textContent, /release archive/);
+    await act(async () =>
+      fireEvent.change(search, { target: { value: "rel arch" } }),
+    );
+    assert.equal(
+      view.getByRole("menu").querySelectorAll("[data-thread-destination]")
+        .length,
+      1,
+    );
+    await act(async () => fireEvent.keyDown(search, { key: "ArrowDown" }));
+    const result = view.getByRole("menuitem", { name: /A release archive/ });
+    assert.equal(document.activeElement, result);
+    await act(async () => fireEvent.click(result));
+    assert.deepEqual(calls, []);
+    assert.equal(
+      document.activeElement,
+      view.getByRole("textbox", { name: "Draft" }),
+    );
+    assert.match(
+      view.getByTestId("composer-thread-destination").textContent,
+      /A release archive/,
+    );
+    await act(async () =>
+      fireEvent.click(view.getByRole("button", { name: /Clear destination/ })),
+    );
+    assert.equal(view.queryByTestId("composer-thread-destination"), null);
+    await act(async () => fireEvent.click(trigger));
+    await act(async () =>
+      fireEvent.click(view.getByRole("menuitem", { name: /Fourth topic/ })),
+    );
+    await act(async () =>
+      view.rerender(React.createElement(Fixture, { owner: "other" })),
+    );
+    assert.equal(view.queryByTestId("composer-thread-destination"), null);
+    assert.deepEqual(calls, []);
   } finally {
     cleanup();
   }

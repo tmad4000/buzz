@@ -17,8 +17,7 @@ export function CollapsedThreadSummary({
   onToggle: (message: TimelineMessage) => void;
 }) {
   const indent =
-    getThreadReplyIndentRem(Math.min(2, message.depth)) +
-    THREAD_REPLY_BODY_OFFSET_REM;
+    getThreadReplyIndentRem(message.depth) + THREAD_REPLY_BODY_OFFSET_REM;
   return (
     <button
       type="button"

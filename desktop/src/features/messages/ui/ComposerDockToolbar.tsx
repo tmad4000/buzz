@@ -18,7 +18,7 @@ export function ComposerDockToolbar({
 }: ComposerDockToolbarProps) {
   return (
     <>
-      {layoutMode === "dock" ? (
+      {layoutMode === "dock" && !toolbarProps.compact ? (
         <div
           aria-hidden="true"
           className="composer-dock-quiet-spacer shrink-0"

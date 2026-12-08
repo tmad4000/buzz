@@ -1576,3 +1576,35 @@ test.describe("inbox stable-conversation regressions", () => {
     expect(await getScrollIntoViewCount(page)).toBe(1);
   });
 });
+
+test("Inbox reply cue jumps to the exact parent and Back keeps the selected item and draft", async ({
+  page,
+}) => {
+  await installMockBridge(page);
+  await page.goto("/");
+  await expect(getListPane(page)).toBeVisible();
+  await waitForBridgeReady(page);
+  const { root, anchor } = await seedNestedAnchor(page);
+  await page.getByTestId(`home-inbox-item-${anchor.id}`).click();
+  const detail = getDetailPane(page);
+  const editor = detail.getByTestId("message-input");
+  await editor.fill("An Inbox draft to keep");
+  const child = detail.locator(`[data-message-id="${anchor.id}"]`);
+  const chip = child.getByRole("button", {
+    name: /Jump to parent: .*Thread root message/,
+  });
+  await expect(chip).toHaveAttribute("data-parent-message-id", root.id);
+  const parent = detail.locator(`[data-message-id="${root.id}"]`);
+  const origin = await getScrollTop(page);
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await expect(parent).toHaveClass(/route-target-highlight-fade/);
+  await expect(detail.getByTestId("send-scroll-back")).toBeVisible();
+  await detail.getByTestId("send-scroll-back").click();
+  await expect(chip).toBeFocused();
+  await expect
+    .poll(async () => Math.abs((await getScrollTop(page)) - origin))
+    .toBeLessThan(2);
+  await expect(editor).toHaveText("An Inbox draft to keep");
+  expect(await getItemParam(page)).toBe(anchor.id);
+});

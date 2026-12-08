@@ -1,7 +1,7 @@
 import type { TimelineMessage } from "@/features/messages/types";
 import { buildThreadPanelData } from "./threadPanel";
 
-/** Walk real parents, never presentation depth (which the sidebar caps). */
+/** Walk real parents, never presentation depth. */
 export function unreadBranchPaths(
   messages: TimelineMessage[],
   unread: ReadonlySet<string>,
@@ -47,18 +47,4 @@ export function sidebarReplies(
   expanded: ReadonlySet<string>,
 ) {
   return buildThreadPanelData(messages, root, null, expanded).visibleReplies;
-}
-
-const visualMessages = new WeakMap<TimelineMessage, TimelineMessage>();
-/** Cap paint depth without changing real parent IDs or defeating row memoization. */
-export function sidebarVisualMessage(
-  message: TimelineMessage,
-): TimelineMessage {
-  if (message.depth <= 2) return message;
-  let visual = visualMessages.get(message);
-  if (!visual) {
-    visual = { ...message, depth: 2 };
-    visualMessages.set(message, visual);
-  }
-  return visual;
 }

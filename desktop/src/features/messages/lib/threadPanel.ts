@@ -79,7 +79,8 @@ const normalizedInlineReplyCache = new WeakMap<
   Map<number, TimelineMessage>
 >();
 
-function normalizeInlineReplyMessage(
+/** A depth-adjusted copy with a stable identity, so row memoization holds. */
+export function normalizeInlineReplyMessage(
   message: TimelineMessage,
   depth: number,
 ): TimelineMessage {

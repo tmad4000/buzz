@@ -15,8 +15,9 @@ export function ThreadParentQuoteChip({
 }) {
   const { goChannel } = useAppNavigation();
   const enabled = useFeatureEnabled("agentReplyUx");
-  // The standard thread panel only opts in with its local guarded jump.
-  // Inline previews and route-based fallbacks keep the existing experiment.
+  // Thread panels and inline threads (inThreadPanel) show the cue whenever the
+  // caller's layout rule asks for it (needsParentQuote); route-based fallbacks
+  // without a local guarded jump keep the agentReplyUx experiment.
   const panelCue = inThreadPanel && Boolean(onJumpToThreadMessage);
   if (!enabled && !panelCue) return null;
   const parentLabel =

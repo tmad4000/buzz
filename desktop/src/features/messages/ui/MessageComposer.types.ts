@@ -109,6 +109,8 @@ export type MessageComposerProps = {
   ) => Promise<void | { id: string }>;
   /** Presentation only: keep the mounted editor compact while empty and fully blurred. */
   compactWhenEmpty?: boolean;
+  /** Inline threads stay fully compact; other compact composers keep the Send-to-Thread picker. */
+  compactHidesDestination?: boolean;
   /** Persistent editor name, independent of its visual placeholder. */
   accessibleLabel?: string;
   placeholder?: string;
@@ -119,6 +121,8 @@ export type MessageComposerProps = {
     author: string;
     body: string;
     id: string;
+    /** Reveal the quoted message from the reply banner. */
+    onOpen?: () => void;
   } | null;
   showTopBorder?: boolean;
   /** Render the app-wide upload queue above this composer dock. */

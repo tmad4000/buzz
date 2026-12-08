@@ -10,6 +10,8 @@ type MessageThreadRowProps = Omit<
   "layoutVariant"
 > & {
   inThreadPanel?: boolean;
+  /** False where the layout already says what this row answers. */
+  showParentQuote?: boolean;
   parentMessages?: ReadonlyMap<string, TimelineMessage>;
   onJumpToThreadMessage?: (rootId: string, messageId: string) => void;
 };
@@ -17,12 +19,13 @@ type MessageThreadRowProps = Omit<
 /** The canonical message-row presentation used inside channel threads. */
 export function MessageThreadRow({
   inThreadPanel,
+  showParentQuote = true,
   parentMessages,
   onJumpToThreadMessage,
   ...props
 }: MessageThreadRowProps) {
   const quote =
-    parentMessages && props.channelId
+    showParentQuote && parentMessages && props.channelId
       ? threadParentQuote(props.message, parentMessages, props.channelId)
       : null;
   // A floating rail can extend above the row and cover its parent quote.

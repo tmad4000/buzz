@@ -3,7 +3,10 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
 import ts from "typescript";
-import { resolveNestedRoutingTarget } from "../lib/threadRouting.ts";
+import {
+  resolveManualThreadDestination,
+  resolveNestedRoutingTarget,
+} from "../lib/threadRouting.ts";
 import { resolveSentDraftKey } from "./draftSubmitKey.ts";
 function load(scope) {
   const ast = ts.createSourceFile(
@@ -89,6 +92,9 @@ function setup() {
       entry("pending", "head", { pending: true }),
     ],
     resolveNestedRoutingTarget,
+    // Send-to-Thread picker (4c544c46a): no chosen destination here.
+    resolveManualThreadDestination,
+    routing: { destination: null },
     onCaptureRoutedSend: () => {
       throw Error("must not use main root observer in nested scope");
     },
@@ -171,4 +177,22 @@ test("unowned, stale-draft and non-descendant callbacks do not prepare or publis
   stale.scope.effectiveDraftKeyRef.current = "thread:new";
   await stale.submit("deep");
   assert.equal(stale.captured.length, 0);
+});
+test("a picker choice sends there, but never once the picker is hidden for an in-place reply", async () => {
+  const chosen = setup();
+  chosen.scope.routing = { destination: { id: "deep" }, clear: () => {} };
+  chosen.release();
+  await chosen.submit();
+  assert.equal(chosen.captured[0].capturedThreadContext.parentEventId, "deep");
+
+  const replying = setup();
+  replying.scope.routing = { destination: { id: "deep" }, clear: () => {} };
+  replying.scope.threadRoutingEntries = undefined;
+  replying.release();
+  await replying.submit();
+  assert.equal(replying.captured.length, 1);
+  assert.equal(
+    replying.captured[0].capturedThreadContext.parentEventId,
+    "prior-target",
+  );
 });

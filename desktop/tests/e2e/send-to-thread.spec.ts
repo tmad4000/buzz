@@ -200,7 +200,8 @@ test("explicit keyboard routing, cancel and new-message fallback preserve inline
     if (!sent) throw new Error("No queued signed publish recorded");
     return sent;
   };
-  await expect(main.getByTestId("send-to-thread")).toBeDisabled();
+  await expect(main.getByTestId("send-to-thread")).toBeEnabled();
+  await expect(main.getByTestId("send-message")).toBeDisabled();
   await editor.fill("Signed release rollback checklist");
   const before = await count();
   await main.getByTestId("send-to-thread").focus();
@@ -229,6 +230,10 @@ test("explicit keyboard routing, cancel and new-message fallback preserve inline
   const side = page.getByTestId("message-thread-panel");
   await expect(side).toContainText("Lunch with the team");
   await main.getByTestId("send-to-thread").click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search threads" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Home");
@@ -288,6 +293,10 @@ test("explicit keyboard routing, cancel and new-message fallback preserve inline
   });
   await editor.fill("A separate announcement");
   await main.getByTestId("send-to-thread").click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search threads" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("End");
   await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true));

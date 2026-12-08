@@ -115,8 +115,15 @@ export function rankThreadDestinations(
   draft: string,
   now = Date.now() / 1000,
   threadHeadId?: string,
+  search = "",
 ): RankedThread[] {
   const terms = words(draft.slice(0, 16000));
+  const query = search
+    .slice(0, 160)
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
   const descendants = threadHeadId
     ? descendantRoutingIds(entries, threadHeadId)
     : null;
@@ -152,6 +159,34 @@ export function rankThreadDestinations(
             : "Recent conversation",
       };
     })
+    .filter((option) => {
+      const searchable = `${option.title} ${option.author}`.toLowerCase();
+      return query.every((term) => searchable.includes(term));
+    })
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-    .slice(0, 3);
+    .slice(0, query.length ? 12 : 3);
+}
+
+/** Revalidate a remembered choice against the current channel's loaded roots. */
+function hasChannelRoutingTarget(
+  entries: readonly MainTimelineEntry[],
+  id: string,
+) {
+  return entries.some(
+    ({ message }) =>
+      message.id === id && !message.parentId && routable(message),
+  );
+}
+
+/** A null result is an explicit top-level send. Undefined means the choice is unavailable. */
+export function resolveManualThreadDestination(
+  id: string | null | undefined,
+  scope: ThreadRoutingScope | undefined,
+  entries: readonly MainTimelineEntry[] = [],
+): { parentEventId: string; threadHeadId: string } | null | undefined {
+  if (id === undefined) return null;
+  if (scope) return resolveNestedRoutingTarget(scope, entries, id) ?? undefined;
+  if (id === null) return null;
+  if (hasChannelRoutingTarget(entries, id))
+    return { parentEventId: id, threadHeadId: id };
 }
