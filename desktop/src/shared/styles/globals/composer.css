@@ -338,3 +338,24 @@
     display: none;
   }
 }
+
+/* The channel header chrome and composer float over the top and bottom of
+   the channel timeline, which reserves the header's padding and publishes
+   the composer overlay's measured height (bead buzz-lanes-wi8). These
+   margins make scrollIntoView stop controls clear of both; the virtualized
+   timeline uses them to reveal a keyboard-focused control. Rows are not
+   focusable, so centered message targets keep their geometry. */
+[data-buzz-conversation-scroll][data-testid="message-timeline"]
+  :is(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex],
+    [contenteditable="true"]
+  ) {
+  scroll-margin-top: var(--channel-top-chrome-height, 4.5rem);
+  scroll-margin-bottom: var(--composer-overlay-height, 0px);
+}
