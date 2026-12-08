@@ -452,6 +452,11 @@ test("partial list-item selections snap to whole items for block formats", async
       ],
     }[format];
     expect(structure).toEqual(expected);
+    // Unsent drafts now survive a reload (restore-spot), so discard this
+    // iteration's draft like a user would before starting the next one.
+    await input.press("ControlOrMeta+a");
+    await input.press("Backspace");
+    await expect(input).toHaveText("");
     await page.reload();
   }
 });
