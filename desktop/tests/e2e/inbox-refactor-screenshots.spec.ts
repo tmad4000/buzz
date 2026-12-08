@@ -449,12 +449,18 @@ test.describe("inbox refactor screenshots", () => {
           if (!header || !body) {
             throw new Error("Inbox message spacing geometry is missing");
           }
+          // 11.5: an Inbox reply names its parent with a cue between header and
+          // body (adopted quote rule). Measure the body gap from that cue.
+          const cue = element.querySelector<HTMLElement>(
+            "[data-testid='thread-parent-quote'], [data-testid='thread-parent-stub']",
+          );
+          const above = cue ?? header;
           // Round to 0.1px: under Cmd +/- zoom the rem gap is fractional and
           // layout snaps it to 1/64px.
           return (
             Math.round(
               (body.getBoundingClientRect().top -
-                header.getBoundingClientRect().bottom) *
+                above.getBoundingClientRect().bottom) *
                 10,
             ) / 10
           );
