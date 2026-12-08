@@ -1020,7 +1020,7 @@ export function ChannelScreen({
                         const message = resultMessages.find((entry) => entry.id === result.messageId);
                         if (!message) return;
                         if (pageOpen) closePage();
-                        openTimelineReply(message);
+                        openTimelineReply(message, true);
                       }}
                       renderPage={(result) => <ChannelPage key={JSON.stringify([resultsScope, result.sectionId])}
                         canEdit={false} channelId={result.channelId} sectionId={result.sectionId} sectionTitle={result.title} />} />
