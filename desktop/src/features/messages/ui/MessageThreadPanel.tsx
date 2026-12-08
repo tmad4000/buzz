@@ -115,6 +115,7 @@ export function MessageThreadPanel({
   onScrollTargetResolved,
   onScrollTargetSettled,
   onSelectReplyTarget,
+  replyFocusRequest,
   onSend,
   sendScrollHistory,
   onSendToChannel,
@@ -178,11 +179,7 @@ export function MessageThreadPanel({
 
   const composerReplyTarget =
     replyTargetMessage && threadHead && replyTargetMessage.id !== threadHead.id
-      ? {
-          author: replyTargetMessage.author,
-          body: replyTargetMessage.body,
-          id: replyTargetMessage.id,
-        }
+      ? replyTargetMessage
       : null;
 
   const [pendingJump, setPendingJump] = React.useState<{
@@ -1110,6 +1107,7 @@ export function MessageThreadPanel({
               profiles={profiles}
               recentMentionPubkeys={recentMentionPubkeys}
               replyTarget={composerReplyTarget}
+              replyFocusRequest={replyFocusRequest}
               typingParentEventId={threadHead.id}
               typingRootEventId={threadHead.rootId}
             />

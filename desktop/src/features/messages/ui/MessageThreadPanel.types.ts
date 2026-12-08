@@ -45,6 +45,7 @@ export type MessageThreadPanelProps = ThreadPanelLayoutProps & {
   searchMessageId?: string | null;
   searchQuery?: string;
   onSelectReplyTarget: (message: TimelineMessage) => void;
+  replyFocusRequest?: import("../lib/useReplyComposerFocus").ReplyFocusRequest;
   onSend: MessageComposerProps["onSend"];
   sendScrollHistory?: RouterHistory;
   onSendToChannel?: (
