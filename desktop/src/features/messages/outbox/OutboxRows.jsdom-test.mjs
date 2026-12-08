@@ -105,7 +105,7 @@ test("presentation: in-flight is slim, refused or uncertain is a card, accepted 
   );
 });
 
-test("a sending message is one slim line, and accepting it collapses the slot away", async () => {
+test("a sending message is one slim line, and accepting it fades out before its slot drops in one step", async () => {
   const { container, render, cleanup } = await mount();
   try {
     const row = record();
@@ -133,12 +133,20 @@ test("a sending message is one slim line, and accepting it collapses the slot aw
         `${name} is not offered while sending`,
       );
 
-    // Accepted: the article is gone at once, its slot collapses, then unmounts.
+    // Accepted: the article is gone at once; its slot fades in place (same
+    // height: never animate the overlay height), then unmounts in one step.
     await render([{ ...row, accepted: true }]);
     assert.equal(article(container), null);
     const slot = container.querySelector('[data-outbox-slot="leaving"]');
-    assert.ok(slot, "the departing slot stays mounted to collapse");
-    assert.match(slot.className, /grid-rows-\[0fr\]/);
+    assert.ok(slot, "the departing slot stays mounted while it fades");
+    assert.match(slot.className, /opacity-0/);
+    assert.match(slot.className, /pointer-events-none/);
+    assert.doesNotMatch(slot.className, /grid-rows|max-h-0|h-0/);
+    assert.match(
+      slot.firstElementChild.className,
+      /\bh-6\b/,
+      "the fading line keeps the slim row's exact height",
+    );
     assert.match(slot.className, /motion-reduce:transition-none/);
     assert.equal(slot.querySelector("[aria-hidden='true']") !== null, true);
     await act(() => sleep(OUTBOX_ROW_EXIT_MS + 40));
@@ -406,7 +414,7 @@ test("a background presentation change never takes focus", async () => {
   }
 });
 
-test("a removed card leaves at once; only a slim line collapses", async () => {
+test("a removed card leaves at once; only a slim line fades", async () => {
   const { container, render, cleanup } = await mount();
   try {
     await render([record({ state: "failed", error: "x" })]);

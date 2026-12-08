@@ -6,7 +6,7 @@ import { OutboxContext } from "./OutboxProvider";
 import { deleteOutbox, outboxProgress, retryOutbox } from "./runtime";
 import type { OutboxRecord } from "./types";
 
-/** How long an accepted or removed row takes to collapse out of the footer. */
+/** How long an accepted or removed line fades before its slot is dropped. */
 export const OUTBOX_ROW_EXIT_MS = 160;
 
 /**
@@ -345,9 +345,11 @@ export function OutboxRows({
   const shownKey = shown.map((row) => row.id).join(" ");
   const scope = `${channelId ?? ""} ${rootId ?? ""}`;
 
-  // Rows that just left keep their slot while collapsing, so accepting a send
-  // never makes the composer jump. This is derived during render: the slot
-  // must stay mounted in the same commit for the collapse to transition.
+  // Rows that just left fade out in place, then their slot is dropped in one
+  // frame. Never animate the slot's height: the timeline's bottom spacer
+  // follows the composer overlay, so a multi-frame collapse would keep the
+  // last messages (and their hover actions) moving under the pointer. This is
+  // derived during render so the slot stays mounted in the same commit.
   // Reduced motion removes them immediately.
   const latest = React.useRef<readonly OutboxRecord[]>(shown);
   const [track, setTrack] = React.useState<{
@@ -360,7 +362,7 @@ export function OutboxRows({
     let leaving = track.leaving.filter((entry) => !present.has(entry.row.id));
     if (track.scope !== scope) leaving = [];
     else if (!prefersReducedMotion()) {
-      // Only a line collapses; a card the user just acted on leaves at once
+      // Only a line fades; a card the user just acted on leaves at once
       // rather than first snapping down to a line.
       const gone = latest.current.filter(
         (row) => !present.has(row.id) && outboxRowPresentation(row) === "slim",
@@ -418,18 +420,14 @@ export function OutboxRows({
           <div
             key={row.id}
             data-outbox-slot={exiting ? "leaving" : "present"}
-            className={`grid shrink-0 transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${exiting ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
+            className={`shrink-0 pb-1.5 transition-opacity duration-150 ease-out motion-reduce:transition-none ${exiting ? "pointer-events-none opacity-0" : "opacity-100"}`}
           >
-            <div className="min-h-0 overflow-hidden">
-              <div className="pb-1.5">
-                <PendingMessage
-                  row={row}
-                  leaving={exiting}
-                  expanded={opened.has(row.id)}
-                  setExpanded={(open) => setOpen(row.id, open)}
-                />
-              </div>
-            </div>
+            <PendingMessage
+              row={row}
+              leaving={exiting}
+              expanded={opened.has(row.id)}
+              setExpanded={(open) => setOpen(row.id, open)}
+            />
           </div>
         );
       })}
