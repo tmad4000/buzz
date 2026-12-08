@@ -70,9 +70,11 @@ export function useReadingSpotPersistence({
   // When the channel first became ready: the timeline can be ready on the
   // persisted startup head (newest few rows) before the history window
   // arrives, so a nearest-by-time fallback waits for it.
-  const readySinceRef = React.useRef<{ channelId: string; at: number } | null>(
-    null,
-  );
+  const readySinceRef = React.useRef<{
+    channelId: string;
+    armedVersion: number;
+    at: number;
+  } | null>(null);
   const [fallbackTick, setFallbackTick] = React.useState(0);
   const ready = channelId !== null && !isLoading && messages.length > 0;
   const armedVersion = React.useSyncExternalStore(
@@ -91,8 +93,14 @@ export function useReadingSpotPersistence({
       scope.pubkey,
       channelId,
     );
-    if (readySinceRef.current?.channelId !== channelId) {
-      readySinceRef.current = { channelId, at: Date.now() };
+    // Each arm of each channel visit waits afresh (A -> B -> A included),
+    // and only visible time counts: a hidden launch throttles the landing.
+    if (
+      readySinceRef.current?.channelId !== channelId ||
+      readySinceRef.current.armedVersion !== armedVersion ||
+      document.visibilityState === "hidden"
+    ) {
+      readySinceRef.current = { channelId, armedVersion, at: Date.now() };
     }
     if (saved) {
       const loadedIds = new Set(messagesRef.current.map((m) => m.id));
@@ -115,17 +123,20 @@ export function useReadingSpotPersistence({
     // virtualizer mounts, which can be after `ready`. Restoring before that
     // landing gets overridden (bottom-follow re-armed), so wait for it.
     const landing = timeline.current;
-    if (
-      saved &&
-      landing &&
-      !landing.hasCompletedInitialLanding() &&
-      Date.now() - readySinceRef.current.at < LANDING_WAIT_MS
-    ) {
-      const timer = setTimeout(
-        () => setFallbackTick((tick) => tick + 1),
-        LANDING_POLL_MS,
-      );
-      return () => clearTimeout(timer);
+    if (saved && landing && !landing.hasCompletedInitialLanding()) {
+      if (Date.now() - readySinceRef.current.at < LANDING_WAIT_MS) {
+        const timer = setTimeout(
+          () => setFallbackTick((tick) => tick + 1),
+          LANDING_POLL_MS,
+        );
+        return () => clearTimeout(timer);
+      }
+      // The landing never completed while visible: restoring now could still
+      // be overridden later. Give up on the restore but keep the saved spot
+      // (the normal landing must not overwrite it) until the reader reads.
+      consumeSpotAnchor(channelId);
+      keepSavedUntilReaderRef.current = true;
+      return;
     }
     if (!consumeSpotAnchor(channelId)) return;
     const handle = timeline.current;
@@ -217,6 +228,7 @@ export function useReadingSpotPersistence({
       endGuardRef.current?.();
       endGuardRef.current = null;
       keepSavedUntilReaderRef.current = false;
+      readySinceRef.current = null;
     },
     [channelId],
   );

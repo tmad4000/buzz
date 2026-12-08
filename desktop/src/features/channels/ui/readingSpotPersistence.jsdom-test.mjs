@@ -442,3 +442,35 @@ test("a restore waits for the timeline's own first landing, then wins", async ()
   assert.deepEqual(restores[0][1], { id: "m2", offset: -7 });
   await view.unmount();
 });
+
+test("a landing that never completes keeps the saved spot instead of racing", async () => {
+  reset();
+  saveCommunityReadingAnchor("alpha", ALICE, "general", {
+    id: "m2",
+    offset: -7,
+    createdAt: 20,
+    neighbors: [],
+  });
+  armSpotAnchor("alpha", ALICE, "general");
+  const { calls, container, timeline } = fakeTimeline({
+    floor: true,
+    landed: { value: false },
+  });
+  const view = await mount({
+    channelId: "general",
+    isLoading: false,
+    messages,
+    timeline,
+  });
+  // Past the 10s visible cap without a landing: no restore is attempted.
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10_300)));
+  assert.equal(calls.filter((call) => call[0] === "restore").length, 0);
+  // A later bottom landing (floor) and a hide do not erase the saved spot.
+  await act(async () => {
+    container.dispatchEvent(new Event("scroll"));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  assert.equal(loadCommunityReadingAnchor("alpha", ALICE, "general")?.id, "m2");
+  await view.unmount();
+});
