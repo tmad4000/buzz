@@ -30,8 +30,13 @@ test("accepting a held send settles the composer overlay in one layout step", as
     (node) => node.getBoundingClientRect().height,
   );
 
-  // Sample every frame from release until well after any transition ends.
-  const samples = await overlay.evaluate(async (node) => {
+  // Sample every frame from release until well after any transition ends, and
+  // record every transition that starts (frame-rate independent).
+  const { samples, transitions } = await overlay.evaluate(async (node) => {
+    const transitions: string[] = [];
+    const onRun = (event: TransitionEvent) =>
+      transitions.push(event.propertyName);
+    node.addEventListener("transitionrun", onRun);
     const release = (
       window as unknown as {
         __BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?: (hold: boolean) => unknown;
@@ -45,8 +50,18 @@ test("accepting a held send settles the composer overlay in one layout step", as
       );
       heights.push(Math.round(node.getBoundingClientRect().height * 2) / 2);
     }
-    return heights;
+    node.removeEventListener("transitionrun", onRun);
+    return { samples: heights, transitions };
   });
+
+  // Nothing in the overlay may animate a property that changes its height.
+  expect(
+    transitions.filter((name) =>
+      /^(height|min-height|max-height|grid-template-rows|padding|margin|flex-basis|top|bottom)/.test(
+        name,
+      ),
+    ),
+  ).toEqual([]);
 
   await expect(queued).toHaveCount(0);
   const after = samples.at(-1) ?? before;
