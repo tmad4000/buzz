@@ -34,6 +34,7 @@ for (const gate of gates) {
     selected = false,
     event = "pull_request",
     artifacts = "skipped",
+    sameRepository = true,
   ) {
     // These workflow conditions use only booleans, string equality and grouping.
     // Evaluate the actual expression after substituting its GitHub context values.
@@ -43,6 +44,7 @@ for (const gate of gates) {
       "Required wrapper must override GitHub implicit success()",
     );
     const expression = condition
+      .replace(/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/g, String(sameRepository))
       .replace(/always\(\)/g, "true")
       .replace(
         /github\.event_name|needs\.[\w-]+\.(?:result|outputs\.[\w-]+)/g,
@@ -79,6 +81,7 @@ for (const gate of gates) {
     }
   });
   test(`${gate}: successful selection preserves path gating and suite results`, () => {
+    assert.equal(shouldRun("success", true, "pull_request", "success", false), false);
     assert.equal(shouldRun("success"), false);
     assert.equal(shouldRun("success", true, "pull_request", "success"), true);
     assert.equal(shouldRun("success", false, "push", "success"), true);
@@ -121,7 +124,10 @@ function evaluate(expression, event, inputs) {
 test("desktop gate selection matches each job's if: condition", () => {
   for (const [job, key] of Object.entries(desktopJobs)) {
     const condition = desktopJob(job).match(/^ {4}if: (.+)$/m)[1];
-    assert.equal(condition, gateSelection(key), `${job} vs ${key}`);
+    const runsOnGcp = desktopJob(job).includes("runs-on: [self-hosted, linux, gcp]");
+    const trusted = "(github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))";
+    const selection = gateSelection(key);
+    assert.equal(condition, runsOnGcp ? `${trusted} && (${selection})` : selection, `${job} vs ${key}`);
   }
 });
 test("desktop gate selects jobs per changed-path input", () => {

@@ -1089,21 +1089,11 @@ test("repeat invocations mirror the lanes they stand in for", () => {
       flake.includes(`flake-check.mjs ${runner} --iterations=10 $SELECTED`),
       runner,
     );
-  // The Tauri lane builds what the Desktop Tauri core lane does: the same
-  // workspace cache, system packages and sidecar stubs. The core lane lists
-  // its packages in TAURI_APT_PACKAGES, which its .deb cache key hashes.
+  // Both Tauri lanes check the same preinstalled system packages.
   const desktop = read("../.github/workflows/_ci-desktop.yml");
-  const desktopPackages = /^ {6}TAURI_APT_PACKAGES: >-\n((?: {8}\S+\n)+)/m
-    .exec(desktop)?.[1]
-    .split(/\s+/)
-    .filter(Boolean);
-  const flakePackages =
-    /apt-get install -y --no-install-recommends \\\n((?: {12}\S+(?: \\)?\n)+)/
-      .exec(flake)?.[1]
-      .split(/[\s\\]+/)
-      .filter(Boolean);
-  assert.ok(desktopPackages?.length, "Desktop Tauri apt packages");
-  assert.deepEqual(flakePackages, desktopPackages);
+  for (const workflow of [desktop, flake]) {
+    assert.ok(workflow.includes("run: scripts/check-ci-tauri-packages.sh"));
+  }
   assert.match(
     flake,
     /flake-tauri:\n(?: {4}.*\n)*? {6}- uses: Swatinem\/rust-cache@\w+\n {8}with:\n {10}workspaces: desktop\/src-tauri\n {10}shared-key: desktop-core\n {10}save-if: false\n/,

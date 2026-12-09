@@ -21,7 +21,8 @@ env:
   CHART_REPO: oci://ghcr.io/block/buzz/charts
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, gcp]
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -34,9 +35,9 @@ jobs:
       - run: deploy/charts/buzz-push-gateway/tests/render.sh
       - run: deploy/charts/buzz-push-gateway/tests/release-contract.sh
   publish:
-    if: github.event_name != 'pull_request'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, gcp]
     permissions:
       contents: read
       packages: write

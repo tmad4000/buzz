@@ -25,9 +25,9 @@ env:
 jobs:
   web:
     name: Web
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 15
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.web)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.web))
     permissions:
       contents: read
     steps:
@@ -61,9 +61,9 @@ jobs:
   # matrix result. Test shards split files, so each compiles only its own.
   mobile:
     name: Mobile (${{ matrix.name }})
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 30
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.mobile)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.mobile))
     strategy:
       fail-fast: false
       matrix:
@@ -284,9 +284,9 @@ jobs:
 
   results:
     name: Results
-    if: ${{ always() }}
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always())
     needs: [web, mobile, mobile-swift]
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions: {}
     outputs:

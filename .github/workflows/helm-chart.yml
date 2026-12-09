@@ -55,7 +55,8 @@ env:
 jobs:
   lint-and-unittest:
     name: lint + unittest + render matrix
-    runs-on: ubuntu-latest
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, gcp]
     permissions:
       contents: read
     steps:
@@ -113,8 +114,8 @@ jobs:
     # `inputs.version == ''` excludes the chart-tag rescue dispatch (which
     # carries a version): that path only packages+publishes, it does not install.
     name: install on kind (gated)
-    if: github.event_name == 'workflow_dispatch' && inputs.version == ''
-    runs-on: ubuntu-latest
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'workflow_dispatch' && inputs.version == '')
+    runs-on: [self-hosted, linux, gcp]
     needs: lint-and-unittest
     permissions:
       contents: read
@@ -156,9 +157,9 @@ jobs:
     # GHCR publish (login with GITHUB_TOKEN, packages: write, fork override var).
     name: publish chart to GHCR
     if: >
-      startsWith(github.ref, 'refs/tags/chart-v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.version != '')
-    runs-on: ubuntu-latest
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (startsWith(github.ref, 'refs/tags/chart-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.version != ''))
+    runs-on: [self-hosted, linux, gcp]
     needs: lint-and-unittest
     timeout-minutes: 15
     permissions:

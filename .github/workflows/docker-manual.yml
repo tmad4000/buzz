@@ -19,7 +19,7 @@ env:
 jobs:
   resolve:
     name: Resolve the selected source
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions:
       contents: read
@@ -106,7 +106,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ubuntu-24.04
+            runner: [self-hosted, linux, gcp]
             arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
@@ -167,7 +167,7 @@ jobs:
   publish:
     name: Publish and verify the combined image
     needs: [resolve, build]
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 10
     permissions:
       contents: read
