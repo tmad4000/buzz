@@ -988,7 +988,8 @@ test("inline replies, scoped sends, saved expansion and side panel coexist", asy
     await page.evaluate(async (fixtures) => {
       const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
       const client = window.__BUZZ_E2E_QUERY_CLIENT__;
-      if (!emit || !client) throw new Error("Missing mock history after reload");
+      if (!emit || !client)
+        throw new Error("Missing mock history after reload");
       for (const input of fixtures) emit({ ...input, channelName: "general" });
       // Re-read the primed mock history rather than requiring a live echo to
       // arrive after the new channel listener has attached.

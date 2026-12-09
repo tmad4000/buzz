@@ -60,8 +60,14 @@ registerHooks({
             .toString()
             .replace(JACOB, jacob)
             .replace(BRIDGE, bridge)
-            .replace("18256b0693cc0e2e6e556775fb47f4bf475d7fa898b85504f476218e57daf040", "2d084736b748e9e0842fc83e1f302a60a4535e44d24e05165504d77be82752c9")
-            .replace("7c262db53c5c035d74eca55cc1b40bdda24a5aaba1692723a8abe1733e5c261a", "ead4d95f13cbd009b64b057f29a9afc6d78af08c1da28a813e7af699c8c3a1cb"),
+            .replace(
+              "18256b0693cc0e2e6e556775fb47f4bf475d7fa898b85504f476218e57daf040",
+              "2d084736b748e9e0842fc83e1f302a60a4535e44d24e05165504d77be82752c9",
+            )
+            .replace(
+              "7c262db53c5c035d74eca55cc1b40bdda24a5aaba1692723a8abe1733e5c261a",
+              "ead4d95f13cbd009b64b057f29a9afc6d78af08c1da28a813e7af699c8c3a1cb",
+            ),
         }
       : r;
   },

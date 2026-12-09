@@ -21,7 +21,10 @@ fs.writeFileSync(
     .readFileSync(new URL("./model.ts", import.meta.url), "utf8")
     .replace(real.JACOB_PUBKEY, jacob)
     .replace(real.BRIDGE_PUBKEY, bridge)
-            .replace("7c262db53c5c035d74eca55cc1b40bdda24a5aaba1692723a8abe1733e5c261a", "ead4d95f13cbd009b64b057f29a9afc6d78af08c1da28a813e7af699c8c3a1cb"),
+    .replace(
+      "7c262db53c5c035d74eca55cc1b40bdda24a5aaba1692723a8abe1733e5c261a",
+      "ead4d95f13cbd009b64b057f29a9afc6d78af08c1da28a813e7af699c8c3a1cb",
+    ),
 );
 let m;
 try {
