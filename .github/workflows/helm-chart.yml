@@ -57,6 +57,9 @@ jobs:
     name: lint + unittest + render matrix
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, gcp]
+    env:
+      # The runner's HOME persists between jobs. Keep this plugin with its checkout.
+      HELM_PLUGINS: ${{ github.workspace }}/.cache/helm-plugins
     permissions:
       contents: read
     steps:

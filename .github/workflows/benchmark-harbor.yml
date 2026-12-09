@@ -28,6 +28,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Create job-local Python environment
+        run: |
+          python -m venv "$RUNNER_TEMP/harbor-venv"
+          echo "$RUNNER_TEMP/harbor-venv/bin" >> "$GITHUB_PATH"
       - name: Test adapter
         working-directory: benchmarks/harbor-buzz-orchestra
         run: |
