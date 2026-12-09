@@ -4,8 +4,8 @@ name: Docker image
 # Normal tags contain stripped binaries; matching debug-* tags contain the same
 # optimized binaries with line-table debug information for native profilers.
 #
-# Strategy: each architecture builds on its native runner (GCP for
-# amd64, ubuntu-24.04-arm for arm64), pushes to GHCR by digest, then a final
+# Strategy: each architecture builds on its native runner, pushes to GHCR
+# by digest, then a final
 # job stitches the per-arch digests into a single multi-arch manifest.
 # This avoids QEMU emulation for Rust builds.
 #
@@ -111,7 +111,6 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.platform }})
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -124,7 +123,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: [self-hosted, linux, gcp]
+            runner: ubuntu-24.04
             arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
@@ -339,8 +338,8 @@ jobs:
 
   merge:
     name: Merge ${{ matrix.variant }} multi-arch manifest
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
-    runs-on: [self-hosted, linux, gcp]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
     needs: [build, qualify]
     timeout-minutes: 15
     permissions:
@@ -635,8 +634,8 @@ jobs:
 
   push-gateway-merge:
     name: Publish public push gateway image
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
-    runs-on: [self-hosted, linux, gcp]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
     # Staging promotes every published main gateway image automatically, so the
     # gateway publishes only from a source the relay's same-SHA CI qualified.
     needs: [push-gateway-build, qualify]

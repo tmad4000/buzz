@@ -48,7 +48,6 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.platform }})
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -61,7 +60,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: [self-hosted, linux, gcp]
+            runner: ubuntu-24.04
             arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
@@ -137,8 +136,8 @@ jobs:
 
   merge:
     name: Merge multi-arch manifest
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
-    runs-on: [self-hosted, linux, gcp]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
     needs: build
     timeout-minutes: 15
     permissions:

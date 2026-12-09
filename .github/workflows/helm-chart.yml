@@ -114,8 +114,8 @@ jobs:
     # `inputs.version == ''` excludes the chart-tag rescue dispatch (which
     # carries a version): that path only packages+publishes, it does not install.
     name: install on kind (gated)
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'workflow_dispatch' && inputs.version == '')
-    runs-on: [self-hosted, linux, gcp]
+    if: github.event_name == 'workflow_dispatch' && inputs.version == ''
+    runs-on: ubuntu-latest
     needs: lint-and-unittest
     permissions:
       contents: read
