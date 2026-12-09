@@ -243,7 +243,6 @@ const scenarios = [
     ["desktop", "mobile", "rust"],
   ],
   ["Justfile", ["Justfile"], ["desktop", "mobile", "rust"]],
-  ["CI Tauri system packages", ["scripts/check-ci-tauri-packages.sh"], ["desktop", "rust"]],
   ["CI apt retry", ["scripts/ci-apt-retry.sh"], ["desktop", "rust"]],
   ["CI Hermit retry", ["scripts/ci-hermit-retry.sh"], ["mobile", "rust"]],
   ["integration services", ["docker-compose.yml"], ["rust"]],

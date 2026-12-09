@@ -110,14 +110,18 @@ jobs:
   flake-tauri:
     name: Flake check (Desktop Tauri)
     needs: [flake-select]
-    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (needs.flake-select.outputs.tauri != '')
-    runs-on: [self-hosted, linux, gcp]
+    if: needs.flake-select.outputs.tauri != ''
+    runs-on: ubuntu-26.04
+    # A Desktop Tauri lane's bound (_ci-desktop.yml: ci-apt-retry.sh bounds
+    # the apt step at ~34m worst case and a cold build needs ~15m), plus a
+    # second cold build: a lib selection also builds the mesh-llm graph.
     timeout-minutes: 70
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       # Restores the Desktop Tauri core lane's cache (_ci-desktop.yml)
       # read-only, under the same constraints as flake-rust's restore above:
       # the workspace, shared-key and environment hash must stay identical to
@@ -127,8 +131,24 @@ jobs:
           workspaces: desktop/src-tauri
           shared-key: desktop-core
           save-if: false
-      - name: Check Tauri system dependencies
-        run: scripts/check-ci-tauri-packages.sh
+      - name: Install Tauri dependencies (Linux)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          CI_APT_ATTEMPT_SECONDS=90 scripts/ci-apt-retry.sh sudo apt-get update
+          scripts/ci-apt-retry.sh sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            curl \
+            file \
+            libasound2-dev \
+            libayatana-appindicator3-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            patchelf \
+            wget
       - name: Install cargo-nextest
         uses: taiki-e/install-action@0fd46367812ee04360509b4169d9f659d6892bb2 # v2.79.15
         with:
@@ -194,8 +214,11 @@ jobs:
   flake-playwright:
     name: Flake check (Playwright smoke, ${{ matrix.shard }}/${{ needs.flake-select.outputs.playwright_shard_total }})
     needs: [flake-select]
-    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (needs.flake-select.outputs.playwright != '')
-    runs-on: [self-hosted, linux, gcp]
+    if: needs.flake-select.outputs.playwright != ''
+    runs-on: ubuntu-26.04
+    # Same bound as a smoke shard: Chromium dependency setup is bounded by
+    # ci-apt-retry.sh (~25m worst case), and flake-check.mjs sizes the shards
+    # so the repetitions fit the rest.
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -229,6 +252,8 @@ jobs:
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: cd desktop && pnpm exec playwright install chromium
+      - name: Install Playwright system dependencies
+        run: cd desktop && ../scripts/ci-apt-retry.sh pnpm exec playwright install-deps chromium
       - name: Desktop E2E build
         run: pnpm -C desktop build:e2e
       # --retries=0 overrides the config's CI retries, so every failed
