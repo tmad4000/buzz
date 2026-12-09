@@ -17,7 +17,8 @@ env:
 jobs:
   flake-select:
     name: Flake check selection
-    runs-on: ubuntu-26.04
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 10
     permissions:
       contents: read
@@ -68,15 +69,14 @@ jobs:
   flake-rust:
     name: Flake check (Rust)
     needs: [flake-select]
-    if: needs.flake-select.outputs.rust != ''
-    runs-on: ubuntu-26.04
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (needs.flake-select.outputs.rust != '')
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       # Restores the Unit Tests lane's cache (_ci-rust.yml) read-only; this
       # lane never saves one of its own. The restore only hits while the cache
       # key matches: the same shared-key, and rust-cache's environment hash —
@@ -179,8 +179,8 @@ jobs:
   flake-node:
     name: Flake check (node:test)
     needs: [flake-select]
-    if: needs.flake-select.outputs.node != ''
-    runs-on: ubuntu-26.04
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (needs.flake-select.outputs.node != '')
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -285,8 +285,8 @@ jobs:
   flake-dart:
     name: Flake check (Flutter)
     needs: [flake-select]
-    if: needs.flake-select.outputs.dart != ''
-    runs-on: ubuntu-26.04
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (needs.flake-select.outputs.dart != '')
+    runs-on: [self-hosted, linux, gcp]
     # Large mobile changes take about three minutes per repetition, plus SDK
     # setup. Allow all ten repetitions to finish with runner variance.
     timeout-minutes: 45

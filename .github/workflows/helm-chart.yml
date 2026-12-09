@@ -55,7 +55,11 @@ env:
 jobs:
   lint-and-unittest:
     name: lint + unittest + render matrix
-    runs-on: ubuntu-latest
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, gcp]
+    env:
+      # The runner's HOME persists between jobs. Keep this plugin with its checkout.
+      HELM_PLUGINS: ${{ github.workspace }}/.cache/helm-plugins
     permissions:
       contents: read
     steps:
@@ -156,9 +160,9 @@ jobs:
     # GHCR publish (login with GITHUB_TOKEN, packages: write, fork override var).
     name: publish chart to GHCR
     if: >
-      startsWith(github.ref, 'refs/tags/chart-v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.version != '')
-    runs-on: ubuntu-latest
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (startsWith(github.ref, 'refs/tags/chart-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.version != ''))
+    runs-on: [self-hosted, linux, gcp]
     needs: lint-and-unittest
     timeout-minutes: 15
     permissions:

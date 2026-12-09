@@ -4,11 +4,10 @@ name: Docker image
 # Normal tags contain stripped binaries; matching debug-* tags contain the same
 # optimized binaries with line-table debug information for native profilers.
 #
-# Strategy: each architecture builds on its native runner (ubuntu-24.04 for
-# amd64, ubuntu-24.04-arm for arm64), pushes to GHCR by digest, then a final
+# Strategy: each architecture builds on its native runner, pushes to GHCR
+# by digest, then a final
 # job stitches the per-arch digests into a single multi-arch manifest.
-# This avoids QEMU emulation (~10× slower for Rust) at zero cost on free
-# GitHub-hosted runners.
+# This avoids QEMU emulation for Rust builds.
 #
 # Versioning: the relay is versioned independently of the desktop app via
 # its own `relay-v*` tags (see `just release-relay`). Desktop `v*` tags and
@@ -264,8 +263,8 @@ jobs:
 
   qualify:
     name: Qualify relay image source
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request')
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 70
     permissions:
       actions: read
@@ -523,6 +522,7 @@ jobs:
 
   push-gateway-build:
     name: Build public push gateway (${{ matrix.platform }})
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -533,7 +533,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ubuntu-24.04
+            runner: [self-hosted, linux, gcp]
             arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
@@ -600,7 +600,8 @@ jobs:
 
   push-gateway-personal-dev:
     name: Build personal development push gateway
-    runs-on: ubuntu-24.04
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 60
     permissions:
       contents: read

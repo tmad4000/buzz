@@ -17,9 +17,9 @@ env:
 jobs:
   security:
     name: Security
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 20
-    if: github.event_name == 'push' || inputs.rust
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (github.event_name == 'push' || inputs.rust)
     permissions:
       contents: read
     steps:
@@ -31,9 +31,9 @@ jobs:
 
   results:
     name: Results
-    if: ${{ always() }}
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always())
     needs: [security]
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions: {}
     outputs:

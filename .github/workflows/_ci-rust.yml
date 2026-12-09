@@ -27,9 +27,9 @@ env:
 jobs:
   rust-lint:
     name: Rust Lint
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 30
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust || inputs.desktop_rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust || inputs.desktop_rust))
     permissions:
       contents: read
     steps:
@@ -47,15 +47,14 @@ jobs:
 
   unit-tests:
     name: Unit Tests
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 30
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust))
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - uses: rui314/setup-mold@7e4f20ad28a2e8ca6fd0892ccf72e2abb706b9c3 # v1
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32
         with:
           # Named so the advisory flake lane (_ci-flake.yml) can restore it;
@@ -72,9 +71,9 @@ jobs:
 
   server-cross-compile:
     name: Server Cross-Compile
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 30
-    if: inputs.lane == 'cross-compile' && (github.event_name == 'push' || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'cross-compile' && (github.event_name == 'push' || inputs.rust))
     permissions:
       contents: read
     strategy:
@@ -215,9 +214,9 @@ jobs:
 
   results:
     name: Results
-    if: ${{ always() }}
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always())
     needs: [rust-lint, unit-tests, server-cross-compile, windows-rust]
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions: {}
     outputs:

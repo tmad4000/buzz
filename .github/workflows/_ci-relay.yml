@@ -37,9 +37,9 @@ jobs:
   # artifact into target/ci as before.
   desktop-e2e-relay:
     name: Desktop E2E Relay (${{ matrix.artifact }})
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 45
-    if: inputs.lane == 'artifacts' && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'artifacts' && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust))
     strategy:
       fail-fast: false
       matrix:
@@ -69,8 +69,6 @@ jobs:
         with:
           path: ${{ matrix.paths }}
           key: relay-artifacts-${{ matrix.artifact }}-${{ runner.os }}-${{ hashFiles('crates/**', 'migrations/**', 'Dockerfile', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml', '.config/nextest.toml', 'scripts/postgres-test-*.sh', 'scripts/check-postgres-test-discovery.py', '.github/workflows/ci.yml', '.github/workflows/_ci-*.yml') }}
-      - uses: rui314/setup-mold@7e4f20ad28a2e8ca6fd0892ccf72e2abb706b9c3 # v1
-        if: steps.relay-artifacts-cache.outputs.cache-hit != 'true'
       # All lanes restore the shared Rust cache; only the postgres-tests lane,
       # which compiles the widest test graph, writes it so a faster lane
       # cannot save a narrower target dir under the same key.
@@ -167,9 +165,9 @@ jobs:
 
   postgres-tests:
     name: PostgreSQL Tests
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 10
-    if: inputs.lane == 'postgres' && (github.event_name == 'push' || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'postgres' && (github.event_name == 'push' || inputs.rust))
     permissions:
       contents: read
     services:
@@ -431,10 +429,10 @@ jobs:
 
   desktop-e2e-integration:
     name: Desktop E2E Integration
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     needs: [desktop-e2e-integration-shard]
-    if: always() && inputs.lane == 'required' && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always() && inputs.lane == 'required' && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust))
     permissions:
       contents: read
     steps:
@@ -448,9 +446,9 @@ jobs:
 
   backend-integration:
     name: Backend Integration (relay e2e)
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 20
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust))
     permissions:
       contents: read
     steps:
@@ -664,9 +662,9 @@ jobs:
 
   relay-e2e:
     name: Relay E2E
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 20
-    if: inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (inputs.lane == 'required' && (github.event_name == 'push' || inputs.rust))
     permissions:
       contents: read
     steps:
@@ -729,9 +727,9 @@ jobs:
 
   results:
     name: Results
-    if: ${{ always() }}
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always())
     needs: [desktop-e2e-relay, postgres-tests, desktop-e2e-integration, backend-integration, relay-e2e]
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions: {}
     outputs:

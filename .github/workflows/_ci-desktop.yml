@@ -26,10 +26,10 @@ jobs:
   # relayReconnectReplay.test.mjs), so Rust changes select this job too.
   desktop-js:
     name: Desktop JS
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 20
     # Keep in sync with JS_SELECTED in the Desktop gate (pinned by ci-required-gates.test.mjs).
-    if: github.event_name == 'push' || inputs.desktop || inputs.rust
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (github.event_name == 'push' || inputs.desktop || inputs.rust)
     permissions:
       contents: read
     steps:
@@ -262,10 +262,10 @@ jobs:
 
   desktop:
     name: Desktop
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     needs: [desktop-js, desktop-tauri, desktop-smoke-e2e, desktop-windows-build]
-    if: always() && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust)
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always() && (github.event_name == 'push' || inputs.desktop || inputs.desktop_rust || inputs.rust))
     permissions:
       contents: read
     steps:
@@ -328,9 +328,9 @@ jobs:
 
   results:
     name: Results
-    if: ${{ always() }}
+    if: (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && (always())
     needs: [desktop]
-    runs-on: ubuntu-26.04
+    runs-on: [self-hosted, linux, gcp]
     timeout-minutes: 5
     permissions: {}
     outputs:

@@ -1,0 +1,8 @@
+self-hosted-runner:
+  labels: [gcp]
+
+# The pinned actionlint version predates the Ubuntu 26.04 hosted image.
+paths:
+  ".github/workflows/_ci-*.yml":
+    ignore:
+      - 'label "ubuntu-26\.04" is unknown'
