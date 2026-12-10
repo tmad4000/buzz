@@ -94,7 +94,10 @@ test("unreadable file item preserves a copied checklist's visible markers", asyn
     assert.equal(event.defaultPrevented, true);
     assert.equal(view.state.doc.firstChild?.type.name, "bulletList");
     assert.deepEqual(
-      Array.from(view.dom.querySelectorAll("ul > li"), (item) => item.textContent),
+      Array.from(
+        view.dom.querySelectorAll("ul > li"),
+        (item) => item.textContent,
+      ),
       ["☑ Verify synthetic input", "☐ Review output"],
     );
     assert.deepEqual(uploads, []);

@@ -18,7 +18,10 @@ for (const start of [1, 2, 3, 7]) {
     const list = getByRole("list");
     assert.equal(list.tagName, "OL");
     assert.equal(list.start, start);
-    assert.equal(list.getAttribute("start"), start === 1 ? null : String(start));
+    assert.equal(
+      list.getAttribute("start"),
+      start === 1 ? null : String(start),
+    );
     assert.ok(list.classList.contains("list-decimal"));
   });
 }

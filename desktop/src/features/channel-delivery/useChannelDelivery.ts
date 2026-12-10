@@ -28,9 +28,7 @@ export function useChannelDelivery(
   const client = useQueryClient();
   const now = Math.floor(useNow(15_000) / 1000);
   const enabled = Boolean(
-    channelId &&
-      currentPubkey === JACOB_PUBKEY &&
-      isDeliveryRelay(origin),
+    channelId && currentPubkey === JACOB_PUBKEY && isDeliveryRelay(origin),
   );
   const queryKey = ["channel-delivery", origin, currentPubkey, channelId];
   const { data, dataUpdatedAt } = useQuery({
