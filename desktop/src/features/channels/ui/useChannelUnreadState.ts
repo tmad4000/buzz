@@ -15,6 +15,10 @@ import { isBroadcastReply } from "@/features/messages/lib/threading";
 import { useRevealBound } from "@/features/messages/ui/useVisibleThreadReplies";
 import { computeThreadBadgeCounts } from "@/features/channels/lib/threadBadgeCounts";
 import {
+  buildSplitGroups,
+  withoutSplitParts,
+} from "@/features/messages/lib/splitGroups";
+import {
   useStableArrayShallow,
   useStableMap,
 } from "@/shared/hooks/useStableReference";
@@ -174,13 +178,23 @@ export function useChannelUnreadState({
     ],
     [timelineMessages, openThreadAllMessages],
   );
-  const directReplyIdsByParentId = React.useMemo(
-    () => buildDirectReplyIdsByParentId(readMessages),
+  // Split parts inherit their original's read state: they never count as
+  // unread replies, badges or a "New" divider position of their own.
+  const splitGroups = React.useMemo(
+    () => buildSplitGroups(readMessages),
     [readMessages],
   );
+  const countedMessages = React.useMemo(
+    () => withoutSplitParts(readMessages, splitGroups),
+    [readMessages, splitGroups],
+  );
+  const directReplyIdsByParentId = React.useMemo(
+    () => buildDirectReplyIdsByParentId(countedMessages),
+    [countedMessages],
+  );
   const repliesByRootId = React.useMemo(
-    () => buildRepliesByRootId(readMessages),
-    [readMessages],
+    () => buildRepliesByRootId(countedMessages),
+    [countedMessages],
   );
   const getFirstReplyIdForMessage = React.useCallback(
     (messageId: string) => directReplyIdsByParentId.get(messageId)?.[0] ?? null,
@@ -343,7 +357,10 @@ export function useChannelUnreadState({
       return { firstUnreadReplyId: null, unreadCount: 0 };
     }
     const snapshot = threadOpenReadSnapshotRef.current.get(openThreadHeadId);
-    const replies = threadMessages.map((entry) => entry.message);
+    const replies = withoutSplitParts(
+      threadMessages.map((entry) => entry.message),
+      splitGroups,
+    );
     return computeThreadUnreadMarker(
       replies,
       // Use the snapshot value when the reply was captured — even when it is
@@ -358,7 +375,13 @@ export function useChannelUnreadState({
           : getMessageReadAt(replyId),
       currentPubkey,
     );
-  }, [currentPubkey, getMessageReadAt, openThreadHeadId, threadMessages]);
+  }, [
+    currentPubkey,
+    getMessageReadAt,
+    openThreadHeadId,
+    splitGroups,
+    threadMessages,
+  ]);
   // Per-row subtree unread counts for the in-panel thread summary rows. Scoped
   // to the open thread's subtree and decided per-reply against the live
   // per-message read state (getMessageReadAt): each collapsed row's badge
@@ -373,7 +396,7 @@ export function useChannelUnreadState({
     () =>
       openThreadHeadId
         ? computeThreadReplyUnreadCounts({
-            timelineMessages: readMessages,
+            timelineMessages: countedMessages,
             subtreeReplyIds: getReplyDescendantIdsForMessage(openThreadHeadId),
             visibleReplyIds: threadMessages.map((entry) => entry.message.id),
             expandedReplyIds: expandedThreadReplyIds,
@@ -385,7 +408,7 @@ export function useChannelUnreadState({
     [
       openThreadHeadId,
       threadMessages,
-      readMessages,
+      countedMessages,
       getMessageReadAt,
       expandedThreadReplyIds,
       getReplyDescendantIdsForMessage,
@@ -405,7 +428,7 @@ export function useChannelUnreadState({
   const threadUnreadCountsRaw = React.useMemo(
     () =>
       computeThreadBadgeCounts(
-        readMessages,
+        countedMessages,
         repliesByRootId,
         getMessageReadAt,
         (rootId) => !isThreadMuted(rootId),
@@ -414,7 +437,7 @@ export function useChannelUnreadState({
       ),
     [
       currentPubkey,
-      readMessages,
+      countedMessages,
       repliesByRootId,
       getMessageReadAt,
       isThreadMuted,
@@ -443,7 +466,12 @@ export function useChannelUnreadState({
   // biome-ignore lint/correctness/useExhaustiveDependencies: readStateVersion and forcedUnreadVersion are intentional recompute triggers
   const isMessageUnread = React.useCallback(
     (messageId: string): boolean => {
-      const message = messageById.get(messageId);
+      const found = messageById.get(messageId);
+      // A split part reads exactly like its original.
+      const message =
+        found && splitGroups.partIds.has(found.id)
+          ? messageById.get(found.parentId ?? "")
+          : found;
       if (!message) return false;
       const topLevel =
         !message.parentId || isBroadcastReply(message.tags ?? []);
@@ -461,6 +489,7 @@ export function useChannelUnreadState({
     },
     [
       messageById,
+      splitGroups,
       activeChannelId,
       getChannelReadAt,
       getMessageReadAt,

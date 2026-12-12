@@ -773,3 +773,35 @@ test("verified agent owner may publish a suppression edit", () => {
     true,
   );
 });
+
+// Behaviour change (split 11.8): the same-second tie → lowest id rule, which
+// used to apply only to bridge status cards, now applies to every edit target
+// (it is how the bridge wire defines split part 1). It only matters when two
+// edits of one message share a created_at second.
+test("ordinary user edits: a same-second tie resolves to the lowest id in any arrival order", () => {
+  const message = streamMessage({ content: "original" });
+  const lowId = `c${"0".repeat(63)}`;
+  const highId = `d${"0".repeat(63)}`;
+  const low = streamEdit(HEX64_A, "edit with the lower id", { id: lowId });
+  const high = streamEdit(HEX64_A, "edit with the higher id", { id: highId });
+  for (const order of [
+    [message, low, high],
+    [message, high, low],
+  ]) {
+    const [formatted] = formatTimelineMessages(order, null, PUBKEY_B, null);
+    assert.equal(formatted.body, "edit with the lower id");
+    assert.equal(formatted.bodyRevision?.eventId, lowId);
+  }
+  // A strictly newer edit still wins over a lower id.
+  const newer = streamEdit(HEX64_A, "newer edit", {
+    id: `e${"0".repeat(63)}`,
+    created_at: 1_700_000_002,
+  });
+  const [formatted] = formatTimelineMessages(
+    [message, newer, low, high],
+    null,
+    PUBKEY_B,
+    null,
+  );
+  assert.equal(formatted.body, "newer edit");
+});

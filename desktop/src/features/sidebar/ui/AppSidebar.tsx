@@ -4,6 +4,7 @@ import { OfflineSidebarStatus } from "./OfflineSidebarStatus";
 import * as React from "react";
 import { FeatureGate } from "@/shared/features";
 import { SidebarSections } from "./SidebarSections";
+import { SidebarThreadsSection } from "./SidebarThreadsSection";
 import { groupSidebarChannels } from "../lib/groupSidebarChannels";
 import { SidebarDndContext } from "@/features/sidebar/ui/SidebarDnd";
 
@@ -80,6 +81,8 @@ import {
   useSidebar,
 } from "@/shared/ui/sidebar";
 import { useProtectedVisibleDirectMessages } from "@protected-feature-components";
+import { toUserMessage } from "@/shared/messages/toUserMessage";
+import { UserMessageNotice } from "@/shared/messages/UserMessageNotice";
 
 export function AppSidebar({
   addCommunityPrefill,
@@ -610,6 +613,7 @@ export function AppSidebar({
                       onLeaveChannel={requestLeaveChannel}
                     />
                   ) : null}
+                  <SidebarThreadsSection channels={channels} />
                   <SidebarDndContext
                     channels={channels}
                     sections={channelSections}
@@ -835,9 +839,14 @@ export function AppSidebar({
                 </div>
               ) : null}
               {errorMessage && !relayConnectionCard.hasRelayUnreachableError ? (
-                <div className="px-3 py-2 text-sm text-destructive">
-                  {errorMessage}
-                </div>
+                <UserMessageNotice
+                  className="mx-3 my-2"
+                  message={toUserMessage(errorMessage, {
+                    area: "relay",
+                    vars: { community: activeCommunity?.name },
+                  })}
+                  testId="sidebar-relay-error"
+                />
               ) : null}
             </div>
           </SidebarContent>

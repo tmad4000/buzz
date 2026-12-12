@@ -99,9 +99,11 @@ test("restores the voice note and shows a send error after upload succeeds", asy
   await page.getByTestId("send-message").click();
 
   await expect(composerCard).toBeVisible();
-  await expect(
-    page.getByText("Message failed to send: relay rejected voice note"),
-  ).toBeVisible();
+  const failureToast = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Message not sent" });
+  await expect(failureToast).toBeVisible();
+  await expect(failureToast).not.toContainText("relay rejected voice note");
 });
 
 test("keeps pasted snapshots and channel drops out of an active voice note", async ({

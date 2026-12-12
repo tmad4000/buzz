@@ -1,6 +1,6 @@
 import { ChevronDown, Pin, PinOff } from "lucide-react";
 import * as React from "react";
-import { toast } from "sonner";
+import { toastError } from "@/shared/messages/toastUserMessage";
 import { formatRelativeTime } from "@/features/forum/lib/time";
 import {
   isBroadcastReply,
@@ -36,7 +36,7 @@ function UnpinButton({ channel, pin }: { channel: string; pin: ChannelPin }) {
       className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
       onClick={() => {
         void updateChannelPin(channel, pin.message.id, false).catch((e) =>
-          toast.error(String(e)),
+          toastError(e, { area: "unpin" }),
         );
       }}
     >

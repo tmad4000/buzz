@@ -1,4 +1,8 @@
 import * as React from "react";
+import {
+  type UserMessage,
+  toUserMessage,
+} from "@/shared/messages/toUserMessage";
 
 import {
   type BlobDescriptor,
@@ -23,7 +27,8 @@ export function shortHash(sha256: string): string {
 
 type UploadState = {
   status: "idle" | "uploading" | "error";
-  message?: string;
+  /** Catalogue message for `error`; raw upload text only in its details. */
+  message?: UserMessage;
 };
 
 export type UploadingAttachmentPreview = {
@@ -587,8 +592,14 @@ export function useMediaUpload({
   const onUploadError = React.useCallback(
     (err: unknown, previewId?: number) => {
       if (isUploadCanceled(previewId)) return;
+      const file = uploadingPreviewsRef.current.find(
+        (preview) => preview.id === previewId,
+      )?.filename;
       finishUpload(previewId);
-      setUploadState({ status: "error", message: String(err) });
+      setUploadState({
+        status: "error",
+        message: toUserMessage(err, { area: "upload", vars: { file } }),
+      });
     },
     [finishUpload, isUploadCanceled],
   );

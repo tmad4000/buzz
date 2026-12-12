@@ -4,6 +4,11 @@ import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import { isBroadcastReply } from "@/features/messages/lib/threading";
 import { truncateNpub } from "@/shared/lib/pubkey";
 import { KIND_HUDDLE_STARTED } from "@/shared/constants/kinds";
+import {
+  buildSplitGroups,
+  type SplitGroups,
+  withoutSplitParts,
+} from "@/features/messages/lib/splitGroups";
 
 type ThreadPanelData = {
   threadHead: TimelineMessage | null;
@@ -29,6 +34,8 @@ export type TimelineThreadSummary = {
 export type MainTimelineEntry = {
   message: TimelineMessage;
   summary: TimelineThreadSummary | null;
+  /** Accepted split parts 2..N, rendered contiguously right after `message`. */
+  splitParts?: readonly TimelineMessage[];
 };
 
 export type ThreadDescendantStats = {
@@ -42,6 +49,8 @@ export type ThreadPanelIndex = {
   directChildrenByParentId: Map<string, TimelineMessage[]>;
   descendantStatsByMessageId: Map<string, ThreadDescendantStats>;
   messageById: Map<string, TimelineMessage>;
+  /** Split groups; their parts are excluded from children and reply stats. */
+  splitGroups: SplitGroups;
 };
 
 const MAX_SUMMARY_PARTICIPANTS = 3;
@@ -103,17 +112,27 @@ export function normalizeInlineReplyMessage(
   return normalized;
 }
 
-function buildDirectChildrenByParentId(messages: TimelineMessage[]) {
+function buildDirectChildrenByParentId(
+  messages: TimelineMessage[],
+  splitGroups?: SplitGroups,
+) {
   const childrenByParentId = new Map<string, TimelineMessage[]>();
+  // A part is presentation of its original, never a tree node: a reply to a
+  // part hangs under the original (its parent quote still names the part).
+  const originalOfPart = new Map<string, string>();
+  for (const group of splitGroups?.byOriginalId.values() ?? [])
+    for (const part of group.parts)
+      originalOfPart.set(part.id, group.originalId);
 
   for (const message of messages) {
     if (!message.parentId) {
       continue;
     }
 
-    const children = childrenByParentId.get(message.parentId) ?? [];
+    const parentId = originalOfPart.get(message.parentId) ?? message.parentId;
+    const children = childrenByParentId.get(parentId) ?? [];
     children.push(message);
-    childrenByParentId.set(message.parentId, children);
+    childrenByParentId.set(parentId, children);
   }
 
   return childrenByParentId;
@@ -125,6 +144,8 @@ export function buildDescendantStatsByMessageId(
   messageById: Map<string, TimelineMessage> = new Map(
     messages.map((message) => [message.id, message]),
   ),
+  /** Messages that are walked through but never counted (split parts). */
+  uncountedIds: ReadonlySet<string> = new Set(),
 ): Map<string, ThreadDescendantStats> {
   const descendantStatsByMessageId = new Map<string, ThreadDescendantStats>(
     messages.map((message) => [
@@ -150,6 +171,7 @@ export function buildDescendantStatsByMessageId(
 
   for (let index = orderedMessages.length - 1; index >= 0; index -= 1) {
     const message = orderedMessages[index].message;
+    if (uncountedIds.has(message.id)) continue;
     const participantKey = message.pubkey ?? message.id;
     const participant: TimelineThreadSummaryParticipant = {
       id: participantKey,
@@ -203,15 +225,23 @@ export function buildThreadPanelIndex(
   unreadReplyIds: ReadonlySet<string> = new Set(),
 ): ThreadPanelIndex {
   const messageById = new Map(messages.map((message) => [message.id, message]));
+  // A split part is presentation of its original, not a reply: it adds no
+  // branch, no reply count and no unread (it inherits the original's state).
+  const splitGroups = buildSplitGroups(messages);
 
   return {
-    directChildrenByParentId: buildDirectChildrenByParentId(messages),
+    directChildrenByParentId: buildDirectChildrenByParentId(
+      withoutSplitParts(messages, splitGroups),
+      splitGroups,
+    ),
     descendantStatsByMessageId: buildDescendantStatsByMessageId(
       messages,
       unreadReplyIds,
       messageById,
+      splitGroups.partIds,
     ),
     messageById,
+    splitGroups,
   };
 }
 
@@ -333,6 +363,7 @@ function appendExpandedReplies(params: {
   directChildrenByParentId: Map<string, TimelineMessage[]>;
   descendantStatsByMessageId: Map<string, ThreadDescendantStats>;
   expandedReplyIds: ReadonlySet<string>;
+  splitGroups: SplitGroups;
 }) {
   const {
     entries,
@@ -341,16 +372,19 @@ function appendExpandedReplies(params: {
     directChildrenByParentId,
     descendantStatsByMessageId,
     expandedReplyIds,
+    splitGroups,
   } = params;
   const directReplies = directChildrenByParentId.get(parentId) ?? [];
 
   for (const reply of directReplies) {
     const isExpanded = expandedReplyIds.has(reply.id);
+    const splitParts = splitPartsAtDepth(splitGroups, reply.id, depth);
     entries.push({
       message: normalizeInlineReplyMessage(reply, depth),
       summary: isExpanded
         ? null
         : buildSummaryForDirectReplies(reply.id, descendantStatsByMessageId),
+      ...(splitParts ? { splitParts } : {}),
     });
 
     if (isExpanded) {
@@ -361,9 +395,20 @@ function appendExpandedReplies(params: {
         directChildrenByParentId,
         descendantStatsByMessageId,
         expandedReplyIds,
+        splitGroups,
       });
     }
   }
+}
+
+/** A group's parts at the depth of their original (stable identities). */
+export function splitPartsAtDepth(
+  splitGroups: SplitGroups,
+  originalId: string,
+  depth: number,
+): readonly TimelineMessage[] | undefined {
+  const parts = splitGroups.byOriginalId.get(originalId)?.parts;
+  return parts?.map((part) => normalizeInlineReplyMessage(part, depth));
 }
 
 function buildVisibleThreadReplies(params: {
@@ -371,12 +416,14 @@ function buildVisibleThreadReplies(params: {
   directChildrenByParentId: Map<string, TimelineMessage[]>;
   descendantStatsByMessageId: Map<string, ThreadDescendantStats>;
   expandedReplyIds: ReadonlySet<string>;
+  splitGroups: SplitGroups;
 }) {
   const {
     openThreadHeadId,
     directChildrenByParentId,
     descendantStatsByMessageId,
     expandedReplyIds,
+    splitGroups,
   } = params;
   const entries: MainTimelineEntry[] = [];
 
@@ -387,6 +434,7 @@ function buildVisibleThreadReplies(params: {
     directChildrenByParentId,
     descendantStatsByMessageId,
     expandedReplyIds,
+    splitGroups,
   });
 
   return entries;
@@ -458,17 +506,28 @@ export function buildMainTimelineEntries(
   const summaryById = new Map(
     summaryMessages.map((message) => [message.id, message]),
   );
-  const { descendantStatsByMessageId } = buildThreadPanelIndex(
-    [...summaryById.values()],
-    unreadReplyIds,
+  const summaryList = [...summaryById.values()];
+  const splitGroups = buildSplitGroups(summaryList);
+  // Summaries stay relay-comparable (parts count as descendants, like the
+  // relay total); display layers subtract the parts they actually render.
+  // Parts never count as unread: they inherit the original's read state.
+  const descendantStatsByMessageId = buildDescendantStatsByMessageId(
+    summaryList,
+    splitGroups.partIds.size
+      ? new Set(
+          [...unreadReplyIds].filter((id) => !splitGroups.partIds.has(id)),
+        )
+      : unreadReplyIds,
   );
 
   return messages
     .filter(
       (message) =>
-        message.parentId == null || isBroadcastReply(message.tags ?? []),
+        (message.parentId == null || isBroadcastReply(message.tags ?? [])) &&
+        !splitGroups.partIds.has(message.id),
     )
     .map((message) => {
+      const splitParts = splitGroups.byOriginalId.get(message.id)?.parts;
       const relaySummary = relaySummaries.get(message.id);
       return {
         message,
@@ -484,6 +543,7 @@ export function buildMainTimelineEntries(
                   ? buildRelayThreadSummary(message.id, relaySummary, profiles)
                   : null,
               ),
+        ...(splitParts ? { splitParts } : {}),
       };
     });
 }
@@ -537,6 +597,7 @@ export function buildThreadPanelDataFromIndex(
     directChildrenByParentId,
     descendantStatsByMessageId,
     expandedReplyIds,
+    splitGroups: index.splitGroups,
   });
 
   const replyTargetInBranch =

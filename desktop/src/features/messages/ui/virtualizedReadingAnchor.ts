@@ -68,7 +68,8 @@ export function hasVirtualizedReadingInput(scroller: HTMLElement): boolean {
   return (
     active instanceof HTMLElement &&
     scroller.contains(active) &&
-    (active.closest("[data-message-id]") !== null ||
+    (active.closest("[data-message-id], [data-holds-reading-position]") !==
+      null ||
       (active.closest("[data-testid='inline-thread']") !== null &&
         (active.isContentEditable ||
           active.closest("input, textarea, [contenteditable='true']") !==

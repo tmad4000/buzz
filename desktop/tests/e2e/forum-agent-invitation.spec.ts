@@ -2,6 +2,12 @@ import { waitForAnimations } from "../helpers/animations";
 import { expect, test, type Page } from "@playwright/test";
 import { installMockBridge } from "../helpers/bridge";
 
+// A failed mention authorization: chat sends, edits and readiness checks show
+// the message-catalogue reason (agent.unauthorized); forum and invite-dialog
+// paths still show the authored error. Either names the same specific cause.
+const MENTION_AUTHORIZATION_FAILURE =
+  /Could not authorize a mentioned agent|Buzz couldn't authorize a mentioned agent/;
+
 const OWNER = "deadbeef".repeat(8);
 const REMOTE = "ed".repeat(32);
 
@@ -227,7 +233,7 @@ test("standalone forum selected identity revoked before Invite fails visibly wit
   }, REMOTE);
   await dialog.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
-    dialog.getByText(/Could not authorize a mentioned agent/),
+    dialog.getByText(MENTION_AUTHORIZATION_FAILURE).first(),
   ).toBeVisible();
   await expect(page.getByTestId("message-input")).toHaveText(
     "@RemoteScout hello",
@@ -253,7 +259,7 @@ test("standalone forum still requires final authorization after a successful add
   }, REMOTE);
   await expect(dialog).toHaveCount(0);
   await expect(
-    page.getByText(/Could not authorize a mentioned agent/),
+    page.getByText(MENTION_AUTHORIZATION_FAILURE).first(),
   ).toBeVisible();
   await expect(page.getByTestId("message-input")).toHaveText(
     "@RemoteScout hello",

@@ -315,6 +315,9 @@ type MockBridgeOptions = {
   deferSendMessageLiveEcho?: boolean;
   /** Close the first channel-window live REQ; its retry is accepted. */
   closeChannelLiveSubscriptionOnce?: boolean;
+  /** Push a relay-signed-style 39005 summary after every thread reply (the
+   *  relay does; the mock otherwise does so only for huddle channels). */
+  liveThreadSummaries?: boolean;
   /** Reject successive kind-9 sends with these messages, then resume. */
   sendMessageErrors?: string[];
   /** Test-only observer control results emitted after mock control publishes. */

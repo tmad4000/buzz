@@ -129,7 +129,7 @@ test("header full version and read-only provenance survive narrow/zoom layouts",
     "not installation time",
   );
   await expect(page.getByTestId("header-provenance")).toContainText(
-    "Check failed",
+    "Couldn't check for updates",
   );
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 760, height: 800 });

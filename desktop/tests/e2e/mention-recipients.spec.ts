@@ -7,6 +7,9 @@ const FIRST = TEST_IDENTITIES.alice.pubkey;
 const SECOND = TEST_IDENTITIES.bob.pubkey;
 const AMBIGUOUS =
   "The mention @Scout is ambiguous. Choose a recipient from the mention picker.";
+// Message catalogue copy (mention.ambiguous) shown by chat sends and edits.
+const AMBIGUOUS_REASON = "@Scout matches more than one person.";
+const AMBIGUOUS_NEXT = "Choose the recipient from the mention picker.";
 
 async function install(page: Page, channel = "general", agents = false) {
   await installMockBridge(page, {
@@ -68,7 +71,22 @@ for (const channel of ["general", "watercooler"]) {
     await input.fill("@Scout hello");
     await input.press("Escape");
     await page.getByTestId("send-message").click();
-    await expect(page.getByText(AMBIGUOUS, { exact: false })).toBeVisible();
+    if (channel === "general") {
+      // Chat sends explain the failure in catalogue copy; the raw error is
+      // never inline (it is behind the toast's "Copy details").
+      const failure = page
+        .locator("[data-sonner-toast]")
+        .filter({ hasText: AMBIGUOUS_REASON });
+      await expect(failure).toBeVisible();
+      await expect(failure).toContainText(AMBIGUOUS_NEXT);
+      await expect(failure).not.toContainText(AMBIGUOUS);
+      await expect(
+        failure.getByRole("button", { name: "Copy details" }),
+      ).toBeVisible();
+    } else {
+      // The standalone forum composer is not on the catalogue yet (11.9).
+      await expect(page.getByText(AMBIGUOUS, { exact: false })).toBeVisible();
+    }
     await expect(input).toHaveText("@Scout hello");
     expect(await recipients(page, "@Scout hello")).toEqual([]);
     await waitForAnimations(page);
@@ -113,7 +131,17 @@ test("ambiguous added mention blocks editing before clearing the draft", async (
   await expect(input).toHaveText("original message for ambiguity edit");
   await input.fill("edited @Scout hello");
   await page.getByTestId("send-message").click();
-  await expect(page.getByText(AMBIGUOUS, { exact: false })).toBeVisible();
+  // The edit failure is an inline catalogue notice with the raw text in Details.
+  const notice = page.getByTestId("composer-upload-error");
+  await expect(notice).toContainText("Edit not saved");
+  await expect(notice).toContainText(AMBIGUOUS_REASON);
+  await expect(notice).toContainText(AMBIGUOUS_NEXT);
+  await expect(notice).not.toContainText(AMBIGUOUS);
+  await notice.getByTestId("user-message-details-toggle").click();
+  await expect(page.getByTestId("user-message-details")).toContainText(
+    AMBIGUOUS,
+  );
+  await page.keyboard.press("Escape");
   await expect(input).toHaveText("edited @Scout hello");
   await expect(page.getByTestId("edit-target")).toBeVisible();
   expect(await recipients(page, "edited @Scout hello")).toEqual([]);

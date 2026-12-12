@@ -136,6 +136,15 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     category: "Navigation",
   },
 
+  {
+    id: "pin-thread-to-sidebar",
+    label: "Pin thread to sidebar",
+    description: "Pin or unpin the open thread in the sidebar Threads section",
+    keys: "⇧⌘P",
+    keysWindows: "Shift+Ctrl+P",
+    category: "Messages",
+  },
+
   // Zoom
   {
     id: "zoom-in",

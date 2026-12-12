@@ -112,8 +112,11 @@ export function useInlineThreadData(
     () => buildThreadPanelIndex(messages),
     [messages],
   );
+  // The relay total counts split parts; the index presents them with their
+  // original instead of as replies, so add them back for completeness.
   const knownCount =
-    index.descendantStatsByMessageId.get(root.id)?.descendantCount ?? 0;
+    (index.descendantStatsByMessageId.get(root.id)?.descendantCount ?? 0) +
+    index.splitGroups.partIds.size;
   const complete = Boolean(
     query.data && !query.hasNextPage && knownCount >= summary.replyCount,
   );
@@ -167,6 +170,8 @@ export function useInlineThreadData(
           (!profileQuery.isPending || pubkeys.length === 0),
       ),
     complete,
+    /** Replies in the loaded index (with own local sends), for progress. */
+    loaded: knownCount,
     missingRange: Boolean(
       query.data && !query.hasNextPage && knownCount < summary.replyCount,
     ),

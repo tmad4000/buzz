@@ -663,15 +663,20 @@ test("rows queued while another lane is stuck are delivered without waiting", as
 test("row status tells the truth about failure, retry and a blocked lane", () => {
   const [head, next] = storedReplies();
   const rows = [head, next];
-  assert.deepEqual(outboxSendStatus(head, rows), {
-    label: "Delivery not confirmed · will retry",
-    reason: ROOT_ERROR,
-    canRetry: true,
-  });
+  const status = outboxSendStatus(head, rows);
+  assert.equal(status.label, "Delivery not confirmed · will retry");
+  // The relay text is classified, never shown inline; it stays in Details.
+  assert.equal(
+    status.reason,
+    "The thread it replies to changed. Edit the reply, then send it again.",
+  );
+  assert.equal(status.message.code, "send.thread_moved");
+  assert.equal(status.message.details, ROOT_ERROR);
+  assert.equal(status.canRetry, true);
   assert.equal(outboxSendStatus(next, rows).label, "Waiting");
   head.state = "failed";
   head.deliveryUncertain = false;
-  assert.equal(outboxSendStatus(head, rows).label, "Could not send");
+  assert.equal(outboxSendStatus(head, rows).label, "Not sent");
   assert.equal(outboxSendStatus(next, rows).label, "Sending…");
   assert.equal(
     outboxSendStatus({ ...head, state: "sending" }, rows).label,

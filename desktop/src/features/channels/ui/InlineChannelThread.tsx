@@ -13,7 +13,17 @@ import { useThreadDisclosureFocus } from "@/features/messages/ui/useThreadDisclo
 import { PanelRight, ChevronDown, ChevronRight } from "lucide-react";
 import { loadActiveCommunityId } from "@/features/communities/communityStorage";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
-import type { TimelineThreadSummary } from "@/features/messages/lib/threadPanel";
+import {
+  buildThreadPanelDataFromIndex,
+  splitPartsAtDepth,
+  type TimelineThreadSummary,
+} from "@/features/messages/lib/threadPanel";
+import {
+  branchRepliesLabel,
+  hiddenReplies,
+  inlineReplyTotal,
+} from "@/features/messages/lib/inlineReplyCount";
+import { InlineThreadPager, useInlineExpandAll } from "./InlineThreadPager";
 import {
   loadThreadExpansion,
   saveThreadExpansion,
@@ -33,6 +43,7 @@ import type { ReplyFocusRequest } from "@/features/messages/lib/useReplyComposer
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
 import type { MessageComposerProps } from "@/features/messages/ui/MessageComposer.types";
 import { MessageThreadRow } from "@/features/messages/ui/MessageThreadRow";
+import { SplitPartRows } from "@/features/messages/ui/SplitPartRows";
 import { MessageThreadSummaryRow } from "@/features/messages/ui/MessageThreadSummaryRow";
 import { ThreadRepliesErrorCard } from "@/features/messages/ui/MessageThreadReplyState";
 import { useInlineAutoExpansion } from "@/features/messages/ui/InlineAutoExpansion";
@@ -203,12 +214,31 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
     );
     if (next) data.thread.setExpanded(root.id, true);
   };
+  // The root's split parts continue its body (the channel window carries
+  // top-level rows only), shown whether or not the replies are expanded. They
+  // are not replies, so the visible count leaves them out; fetch policy above
+  // still uses the relay total.
+  const splitGroups = data.thread.index.splitGroups;
+  const shownSummary = splitGroups.partIds.size
+    ? {
+        ...summary,
+        replyCount: Math.max(0, summary.replyCount - splitGroups.partIds.size),
+      }
+    : summary;
   return (
     <>
+      <SplitPartRows
+        parts={splitPartsAtDepth(splitGroups, root.id, 0)}
+        channelId={props.channel.id}
+        currentPubkey={props.currentPubkey}
+        profiles={data.combinedProfiles}
+        showDepthGuides={false}
+        onToggleReaction={props.onToggleReaction}
+      />
       <div ref={controlsRef} className="flex items-center gap-1">
         <MessageThreadSummaryRow
           message={root}
-          summary={summary}
+          summary={shownSummary}
           unreadCount={unreadCount}
           showDepthGuides={false}
           summaryIndentOffsetRem={-THREAD_REPLY_ROW_MARGIN_INLINE_REM}
@@ -216,7 +246,7 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
           controlsId={regionId}
           onOpenThread={toggle}
         />
-        {summary.replyCount > 0 ? (
+        {shownSummary.replyCount > 0 ? (
           <button
             type="button"
             className="mb-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -269,6 +299,7 @@ function InlineThreadContent({
   isSending,
   onSend,
   onJumpToThreadMessage,
+  onOpenThread,
   onToggleReaction,
   onRepliesRevealed,
   storageKey,
@@ -298,9 +329,9 @@ function InlineThreadContent({
   const [nestedReplyFocus, setNestedReplyFocus] =
     React.useState<ReplyFocusRequest>();
   const mobile = useIsMobile();
-  const [extra, setExtra] = React.useState(0);
-  const [showAll, setShowAll] = React.useState(false);
-  const limit = (mobile ? 4 : 8) + extra;
+  const expandAll = useInlineExpandAll(storageKey, query, thread.index);
+  const { all } = expandAll;
+  const limit = all ? Number.POSITIVE_INFINITY : mobile ? 4 : 8;
   const { flat, setFlat } = useFlatThreadView(
     currentPubkey,
     channel.id,
@@ -326,21 +357,34 @@ function InlineThreadContent({
     },
     [onJumpToThreadMessage],
   );
-  const rootOpen = flat || thread.expanded.has(root.id);
+  const rootOpen = all || flat || thread.expanded.has(root.id);
+  // Expand-all opens every branch for this view without saving preferences.
+  const nestedEntries = React.useMemo(
+    () =>
+      expandAll.open
+        ? buildThreadPanelDataFromIndex(
+            thread.index,
+            root.id,
+            null,
+            expandAll.open,
+          ).visibleReplies
+        : thread.entries,
+    [expandAll.open, thread.index, thread.entries, root.id],
+  );
   const available = React.useMemo(
     () =>
-      flat ? buildFlatThreadEntries(thread.index, root.id) : thread.entries,
-    [flat, thread.index, thread.entries, root.id],
+      flat ? buildFlatThreadEntries(thread.index, root.id) : nestedEntries,
+    [flat, thread.index, nestedEntries, root.id],
   );
   const previewIds = React.useMemo(() => {
-    if (!previewTarget || showAll) return null;
+    if (!previewTarget || all) return null;
     const parents = completeThreadAncestors(
       thread.index.messageById,
       root.id,
       previewTarget,
     );
     return parents ? new Set([...parents, previewTarget]) : null;
-  }, [previewTarget, showAll, thread.index, root.id]);
+  }, [previewTarget, all, thread.index, root.id]);
   const entries = React.useMemo(
     () =>
       rootOpen
@@ -365,12 +409,12 @@ function InlineThreadContent({
   // Exactly the rows the nested view would render, preview and limit included.
   const nestedShown = React.useMemo(
     () =>
-      flat && thread.expanded.has(root.id)
-        ? thread.entries
+      flat && (all || thread.expanded.has(root.id))
+        ? nestedEntries
             .filter(({ message }) => !previewIds || previewIds.has(message.id))
             .slice(0, limit)
         : [],
-    [flat, thread.expanded, thread.entries, root.id, previewIds, limit],
+    [flat, all, thread.expanded, nestedEntries, root.id, previewIds, limit],
   );
   const deliberateRows = useDeliberateRows(flat, readMode, nestedShown, rows);
   const region = React.useRef<HTMLDivElement>(null);
@@ -383,6 +427,14 @@ function InlineThreadContent({
     { mode: readMode, revealedAt, painted: rows },
   );
   const more = available.length > entries.length || query.hasNextPage;
+  // Split parts (buzz-split continuations) render inside their group, not as
+  // rows, so leave them out of both the relay total and the loaded count.
+  const splitParts = thread.index.splitGroups.partIds.size;
+  const total = inlineReplyTotal(
+    Math.max(0, summary.replyCount - splitParts),
+    Math.max(0, data.loaded - splitParts),
+    query.hasNextPage,
+  );
   return (
     <>
       {query.isPending ? (
@@ -428,7 +480,7 @@ function InlineThreadContent({
         {layoutEntries.map(({ message }, position) => {
           const stats = thread.index.descendantStatsByMessageId.get(message.id);
           const hasChildren = !flat && (stats?.descendantCount ?? 0) > 0;
-          const open = thread.expanded.has(message.id);
+          const open = (expandAll.open ?? thread.expanded).has(message.id);
           return (
             <div
               key={message.renderKey ?? message.id}
@@ -465,6 +517,11 @@ function InlineThreadContent({
                   setNestedReplyFocus({ pending: true });
                 }}
                 onToggleReaction={onToggleReaction}
+                splitParts={splitPartsAtDepth(
+                  thread.index.splitGroups,
+                  message.id,
+                  message.depth,
+                )}
               />
               {hasChildren ? (
                 <button
@@ -475,7 +532,8 @@ function InlineThreadContent({
                   className="ml-12 flex min-h-7 items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     if (!open) onReveal();
-                    thread.toggle(message);
+                    if (expandAll.open) expandAll.toggleBranch(message.id);
+                    else thread.toggle(message);
                   }}
                 >
                   {open ? (
@@ -485,38 +543,28 @@ function InlineThreadContent({
                   )}
                   {open
                     ? "Hide replies"
-                    : data.complete
-                      ? `${stats?.descendantCount} replies`
-                      : "More replies"}
+                    : branchRepliesLabel(
+                        stats?.descendantCount ?? 0,
+                        data.complete,
+                      )}
                 </button>
               ) : null}
             </div>
           );
         })}
       </div>
-      {!query.isPending && rootOpen && more ? (
-        <button
-          type="button"
-          className="mx-3 my-2 text-sm font-medium text-primary hover:underline"
-          disabled={query.isFetchingNextPage}
-          onClick={() => {
-            onReveal();
-            setShowAll(true);
-            setExtra((value) => value + 20);
-            if (
-              available.length < limit + 20 &&
-              query.hasNextPage &&
-              !query.isFetchingNextPage
-            )
-              void query.fetchNextPage();
-          }}
-        >
-          {query.isFetchingNextPage
-            ? "Loading more replies…"
-            : query.hasNextPage
-              ? "More replies"
-              : `Show ${Math.min(20, available.length - entries.length)} more replies`}
-        </button>
+      {/* Expanding never acknowledges replies; only reading them does. */}
+      {!query.isPending && rootOpen && (more || all) ? (
+        <InlineThreadPager
+          all={all}
+          total={total}
+          hidden={hiddenReplies(total, rows.length, query.hasNextPage)}
+          loaded={Math.max(0, data.loaded - splitParts)}
+          loading={query.hasNextPage && !query.isError}
+          author={root.author}
+          onOpenThread={() => onOpenThread(root)}
+          onToggleAll={() => expandAll.set(!all)}
+        />
       ) : null}
       {data.missingRange && !query.isError ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">
@@ -543,7 +591,7 @@ function InlineThreadContent({
       !data.missingRange &&
       rootOpen &&
       available.length === 0 &&
-      summary.replyCount > 0 ? (
+      summary.replyCount > thread.index.splitGroups.partIds.size ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">
           {summary.replyCount > 0
             ? "Some replies are unavailable."

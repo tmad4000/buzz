@@ -1,5 +1,9 @@
 import * as React from "react";
-import { toast } from "sonner";
+import {
+  SeverityIcon,
+  UserMessageDetails,
+} from "@/shared/messages/UserMessageNotice";
+import { toastError } from "@/shared/messages/toastUserMessage";
 import { OutboxContext } from "../outbox/OutboxProvider";
 import { outboxLocalKey } from "../outbox/projection";
 import { retryOutbox } from "../outbox/runtime";
@@ -9,9 +13,13 @@ import { outboxSendStatus } from "../outbox/sendStatus";
 export function MessageSendStatus({ messageId }: { messageId: string }) {
   const { rows } = React.useContext(OutboxContext);
   const row = rows.find((value) => outboxLocalKey(value.id) === messageId);
-  const { label, reason, canRetry } = outboxSendStatus(row, rows);
+  const { label, reason, message, canRetry } = outboxSendStatus(row, rows);
+  const failed = row?.state === "failed" ? message : undefined;
   return (
     // Direct siblings of the timestamp: the metadata row owns the layout.
+    // The one polite status node also speaks the reason, so a refusal is
+    // announced once when its label changes, not again when the row remounts
+    // (scroll, virtualization, channel switch) as an alert would be.
     <>
       <p
         className="font-normal text-muted-foreground/70"
@@ -19,15 +27,29 @@ export function MessageSendStatus({ messageId }: { messageId: string }) {
         data-testid="message-send-status"
       >
         {label}
+        {reason ? <span className="sr-only">. {reason}</span> : null}
       </p>
       {reason ? (
         <span
-          className="min-w-0 max-w-60 truncate font-normal text-muted-foreground/70"
+          className="inline-flex min-w-0 max-w-[32rem] items-start gap-1 whitespace-normal break-words font-normal text-muted-foreground/70"
+          data-message-code={message?.code}
           data-testid="message-send-reason"
-          title={reason}
+          aria-hidden="true"
         >
-          {reason}
+          {failed ? (
+            <SeverityIcon
+              className="mt-0.5 h-3 w-3 text-destructive"
+              severity={failed.severity}
+            />
+          ) : null}
+          <span>{reason}</span>
         </span>
+      ) : null}
+      {message?.details ? (
+        <UserMessageDetails
+          className="text-muted-foreground/70"
+          details={message.details}
+        />
       ) : null}
       {row && canRetry ? (
         <button
@@ -36,9 +58,7 @@ export function MessageSendStatus({ messageId }: { messageId: string }) {
           className="font-normal text-muted-foreground/70 underline hover:text-foreground"
           onClick={() =>
             void retryOutbox(row.id).catch((error: unknown) =>
-              toast.error(
-                error instanceof Error ? error.message : String(error),
-              ),
+              toastError(error, { area: "send" }),
             )
           }
         >

@@ -1,9 +1,11 @@
 import { useDeviceOffline } from "@/shared/api/offlineConnection";
 import { OutboxEditor, prepareOutboxEditor } from "./OutboxEditor";
 import * as React from "react";
-import { toast } from "sonner";
+import { UserMessageDetails } from "@/shared/messages/UserMessageNotice";
+import { toastError } from "@/shared/messages/toastUserMessage";
 import { OutboxContext } from "./OutboxProvider";
 import { deleteOutbox, outboxProgress, retryOutbox } from "./runtime";
+import { outboxErrorMessage } from "./sendStatus";
 import type { OutboxRecord } from "./types";
 
 /** How long an accepted or removed line fades before its slot is dropped. */
@@ -35,7 +37,7 @@ export function outboxRowLabel(row: OutboxRecord, offline: boolean): string {
   if (row.accepted) return "Sent · Agent start pending";
   if (row.state === "editing") return "Editing · not sent";
   if (row.state === "failed")
-    return row.deliveryUncertain ? "Delivery not confirmed" : "Could not send";
+    return row.deliveryUncertain ? "Delivery not confirmed" : "Not sent";
   if (row.state === "sending") return "Sending…";
   if (row.error)
     return row.deliveryUncertain
@@ -130,7 +132,7 @@ function PendingMessage({
     try {
       await action();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toastError(error, { area: "generic" });
     } finally {
       setBusy(false);
     }
@@ -139,6 +141,8 @@ function PendingMessage({
   const forced = editing || presentation === "card";
   const card = !leaving && (forced || expanded);
   const label = outboxRowLabel(row, offline);
+  const explained = row.error ? outboxErrorMessage(row.error) : undefined;
+  const reason = explained && `${explained.reason} ${explained.next}`;
   const uploading = row.state === "sending" && row.attachments.length > 0;
   const percentage = Math.round(outboxProgress(row.id) * 100);
   const line = firstLine(row) || "Message";
@@ -217,15 +221,19 @@ function PendingMessage({
           >
             {label}
           </span>
-          {row.error ? (
+          {reason ? (
             <span
               className={`min-w-0 ${card ? "break-words" : "max-w-[18rem] truncate"}`}
-              title={row.error}
+              data-message-code={explained?.code}
+              title={reason}
             >
-              {row.error}
+              {reason}
             </span>
           ) : null}
         </span>
+        {card && explained?.details ? (
+          <UserMessageDetails details={explained.details} />
+        ) : null}
         {card ? null : (
           <>
             {uploading ? (

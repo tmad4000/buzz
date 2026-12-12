@@ -1099,8 +1099,13 @@ test("drops an expanded DM after the first message fails", async ({ page }) => {
   ).toBeVisible();
   const sendErrorToast = page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: `Message failed to send: ${sendError}` });
+    .filter({ hasText: "Message not sent" });
   await expect(sendErrorToast).toBeVisible();
+  // The toast explains; the raw send error is only behind "Copy details".
+  await expect(sendErrorToast).not.toContainText(sendError);
+  await expect(
+    sendErrorToast.getByRole("button", { name: "Copy details" }),
+  ).toBeVisible();
   await expect(input).toContainText("Fizz");
 
   const commandsAfterFailure = await readCommandPayloadLog(page);
@@ -1170,7 +1175,9 @@ test("publishes into an expanded DM even when agent startup fails", async ({
   const startError = "Mock agent startup failed.";
   await installMockBridge(page, {
     activePersonaIds: ["builtin:fizz"],
-    startManagedAgentErrors: [startError],
+    // Fail the first three wake attempts so the failed-start row stays up
+    // (engine backoff ~1s, 2s, 4s) while its Details are opened.
+    startManagedAgentErrors: [startError, startError, startError],
   });
   await page.goto("/");
   await openNewMessagePage(page);
@@ -1202,9 +1209,21 @@ test("publishes into an expanded DM even when agent startup fails", async ({
   // into the composer — the send succeeded, so there is nothing to retry.
   // (The persistent agent audience may legitimately re-seed a "@Fizz"
   // auto-mention, so only the message body proves there was no restore.)
-  await expect(
-    page.getByText(startError, { exact: false }).first(),
-  ).toBeVisible();
+  // The failed start is reported on the sent message's queued row in
+  // catalogue copy; the raw harness text is one click away in Details.
+  const pendingStart = page
+    .getByRole("article", { name: "Queued message" })
+    .filter({ hasText: "Sent · Agent start pending" });
+  await expect(pendingStart).toContainText("Buzz couldn't finish this.");
+  await expect(pendingStart).not.toContainText(startError);
+  await pendingStart
+    .getByRole("button", { name: /^Show queued message:/ })
+    .click();
+  await pendingStart.getByTestId("user-message-details-toggle").click();
+  await expect(page.getByTestId("user-message-details")).toContainText(
+    startError,
+  );
+  await page.keyboard.press("Escape");
   await expect(input).not.toContainText("before startup fails");
 
   const commands = await readCommandPayloadLog(page);

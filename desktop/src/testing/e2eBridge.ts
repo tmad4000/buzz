@@ -406,6 +406,9 @@ type E2eConfig = {
     deferSendMessageLiveEcho?: boolean;
     /** Close the first channel-window live REQ; its retry is accepted. */
     closeChannelLiveSubscriptionOnce?: boolean;
+    /** Push a relay-signed-style 39005 summary after every thread reply (the
+     *  relay does; the mock otherwise does so only for huddle channels). */
+    liveThreadSummaries?: boolean;
     /** Reject successive kind-9 sends with these messages, then resume. */
     sendMessageErrors?: string[];
     /** Test-only observer control requests captured after mock publish. */
@@ -1327,6 +1330,8 @@ declare global {
       pending?: boolean;
       /** 64-hex id required for the event to be a valid reaction target. */
       id?: string;
+      /** Omit the reply's leading author `p` tag (e.g. bridge split parts). */
+      omitAuthorPTag?: boolean;
     }) => RelayEvent;
     /** Prepend `count` synthetic older messages to a channel's mock store so
      *  an older-history fetch has something to paginate. Mirrors how the real
@@ -5271,6 +5276,7 @@ function emitMockChannelMessage(
   createdAt?: number,
   pending?: boolean,
   id?: string,
+  omitAuthorPTag?: boolean,
 ) {
   const eventKind = kind ?? 9;
   if (!parentEventId) {
@@ -5312,6 +5318,7 @@ function emitMockChannelMessage(
     rootEventId,
     mentionPubkeys,
   );
+  if (omitAuthorPTag && tags[0]?.[0] === "p") tags.shift();
   if (extraTags) tags.push(...extraTags);
   const event = createMockEvent(
     eventKind,
@@ -5325,7 +5332,11 @@ function emitMockChannelMessage(
   recordMockMessage(channelId, event);
   emitMockLiveEvent(channelId, event);
   const rootEvent = history.find((candidate) => candidate.id === rootEventId);
-  if (rootEvent && mockHuddle?.state.ephemeral_channel_id === channelId) {
+  if (
+    rootEvent &&
+    (mockHuddle?.state.ephemeral_channel_id === channelId ||
+      getConfig()?.mock?.liveThreadSummaries)
+  ) {
     const summary = buildMockChannelThreadSummary(
       channelId,
       rootEvent,
@@ -11711,6 +11722,7 @@ export function maybeInstallE2eTauriMocks() {
     createdAt,
     pending,
     id,
+    omitAuthorPTag,
   }) => {
     const channel = mockChannels.find(
       (candidate) => candidate.name === channelName,
@@ -11730,6 +11742,7 @@ export function maybeInstallE2eTauriMocks() {
       createdAt,
       pending,
       id,
+      omitAuthorPTag,
     );
   };
   window.__BUZZ_E2E_SET_MOCK_USER_STATUS__ = ({

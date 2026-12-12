@@ -2,16 +2,35 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  formatMessageSendError,
+  composerFailureToast,
+  mentionFailureToast,
   getErrorMessage,
   mergeMentionRecipients,
   mentionRevalidationOptions,
 } from "./useMentionSendFlow.helpers.ts";
 
-test("formatMessageSendError preserves the publication failure", () => {
+test("composerFailureToast keeps raw text behind Copy details", () => {
+  const [title, options] = composerFailureToast(
+    new Error("relay returned 413 Payload Too Large"),
+    "upload",
+    { file: "photo.heic" },
+  );
+  assert.equal(title, "photo.heic wasn't attached");
   assert.equal(
-    formatMessageSendError(new Error("relay rejected voice note")),
-    "Message failed to send: relay rejected voice note",
+    options.description,
+    "It's larger than the community allows. Choose a smaller file.",
+  );
+  assert.equal(options.action.label, "Copy details");
+});
+
+test("mentionFailureToast names the agents and classifies the first cause", () => {
+  const [title, options] = mentionFailureToast([
+    "Scout: No agent runtime available.",
+  ]);
+  assert.equal(title, "Couldn't add Scout to this message");
+  assert.equal(
+    options.description,
+    "No agent runtime is available on this computer. Install or start an agent runtime, then try again.",
   );
 });
 

@@ -8,6 +8,7 @@ import {
   restoreVirtualizedReadingAnchor,
   type VirtualizedReadingAnchor,
 } from "./virtualizedReadingAnchor";
+import { isKeyboardFocus, revealFocusedControl } from "./focusReveal";
 
 const SCROLL_INTENT_KEYS = new Set([
   "ArrowDown",
@@ -232,6 +233,26 @@ export function useVirtualizedBottomSettle(
         onReadingIntentChangeRef.current?.(false);
       } else resumeIfIdleAtBottom();
     };
+    // A control reached from the keyboard in a row is uncovered from under the
+    // header chrome or composer (bead buzz-lanes-wi8), and that position
+    // becomes the reading anchor so later corrections keep it. Pointer focus
+    // and editable targets keep native behavior.
+    const focusIn = (event: FocusEvent) => {
+      readingInput();
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("[data-message-id]") &&
+        !isEditableKeyboardTarget(target) &&
+        isKeyboardFocus(target) &&
+        revealFocusedControl(scroller, target) &&
+        anchorRef.current
+      )
+        anchorRef.current = captureVirtualizedReadingAnchor(
+          scroller,
+          preferredVirtualizedReadingRow(scroller),
+        );
+    };
     const focusOut = () => queueMicrotask(readingInput);
     const keyDown = (event: KeyboardEvent) => {
       if (
@@ -272,7 +293,7 @@ export function useVirtualizedBottomSettle(
       passive: true,
     });
     scroller.addEventListener("wheel", wheel, { passive: true });
-    scroller.addEventListener("focusin", readingInput);
+    scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     scroller.addEventListener("scroll", scroll, { passive: true });
     scroller.ownerDocument.addEventListener("selectionchange", readingInput);
@@ -283,7 +304,7 @@ export function useVirtualizedBottomSettle(
       scroller.removeEventListener("pointerleave", pointerLeave);
       scroller.removeEventListener("touchmove", retireForNavigation);
       scroller.removeEventListener("wheel", wheel);
-      scroller.removeEventListener("focusin", readingInput);
+      scroller.removeEventListener("focusin", focusIn);
       scroller.removeEventListener("focusout", focusOut);
       scroller.removeEventListener("scroll", scroll);
       scroller.ownerDocument.removeEventListener(

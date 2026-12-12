@@ -29,7 +29,7 @@ export function closestScroller(node: Element): Element | null {
 }
 
 /** The composer floats over the timeline, so rows behind it are not displayed. */
-function coveredBottomPx(root: Element | null): number {
+export function coveredBottomPx(root: Element | null): number {
   if (!root) return 0;
   const value = getComputedStyle(root).getPropertyValue(
     "--composer-overlay-height",

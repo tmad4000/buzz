@@ -1,4 +1,5 @@
 import * as React from "react";
+import { UserMessageNotice } from "@/shared/messages/UserMessageNotice";
 
 import type { useMediaUpload } from "@/features/messages/lib/useMediaUpload";
 import { ComposerAttachments } from "@/features/messages/ui/ComposerAttachments";
@@ -44,18 +45,17 @@ export function ForumComposerMediaStatus({
 
   return (
     <>
-      {media.uploadState.status === "error" ? (
-        <div className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          Upload failed: {media.uploadState.message}
-          <button
-            className="ml-2 underline"
-            disabled={disabled}
-            onClick={() => media.setUploadState({ status: "idle" })}
-            type="button"
-          >
-            Dismiss
-          </button>
-        </div>
+      {media.uploadState.status === "error" && media.uploadState.message ? (
+        <UserMessageNotice
+          className="mb-2"
+          message={media.uploadState.message}
+          onDismiss={
+            disabled
+              ? undefined
+              : () => media.setUploadState({ status: "idle" })
+          }
+          testId="composer-upload-error"
+        />
       ) : null}
 
       {(media.pendingImeta.length > 0 || media.isUploading) && (

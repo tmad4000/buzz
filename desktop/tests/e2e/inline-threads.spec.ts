@@ -1035,7 +1035,9 @@ test("inline replies, scoped sends, saved expansion and side panel coexist", asy
   await page.screenshot({ path: `${shots}/narrow-inline.png` });
 });
 
-test("large inline threads reveal bounded batches", async ({ page }) => {
+test("large inline threads count hidden replies and show all in one action", async ({
+  page,
+}) => {
   await installMockBridge(page);
   await page.goto("/");
   await page.getByTestId("channel-general").click();
@@ -1090,12 +1092,11 @@ test("large inline threads reveal bounded batches", async ({ page }) => {
   await expect(
     inline.getByText("Engineering reply 54", { exact: true }),
   ).toHaveCount(0);
-  for (const expected of [28, 48, 55]) {
-    await inline
-      .getByRole("button", { name: /^(More replies|Show \d+ more replies)$/ })
-      .click();
-    await expect(inline.getByTestId("message-row")).toHaveCount(expected);
-  }
+  await expect(inline.getByTestId("inline-thread-hidden-count")).toHaveText(
+    "47 more replies",
+  );
+  await inline.getByRole("button", { name: /^Show all 55 replies\b/ }).click();
+  await expect(inline.getByTestId("message-row")).toHaveCount(55);
   await expect(
     inline.getByText("Engineering reply 54", { exact: true }),
   ).toBeVisible();
@@ -1248,9 +1249,16 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await expect(editor).toBeInViewport({ ratio: 0.9 });
     await expect(editor).toBeFocused();
 
+    // Activate the root's Reply from the keyboard. The root row (with its
+    // expanded replies) is taller than the viewport and the timeline keeps
+    // the hovered row and focused draft still against synthetic scrolls, so
+    // a pointer click here races the driver's scroll-into-view against that
+    // anchoring and can land on the composer dock or channel header.
     const rootRow = page.locator(`[data-message-id="${root}"]`);
-    await rootRow.hover();
-    await rootRow.getByTestId(`reply-message-${root}`).click();
+    const rootReply = rootRow.getByTestId(`reply-message-${root}`);
+    await expect(rootReply).toBeAttached();
+    await rootReply.focus();
+    await rootReply.press("Enter");
     const panelEditor = page
       .getByTestId("message-thread-panel")
       .getByTestId("message-input");

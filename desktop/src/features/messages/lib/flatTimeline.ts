@@ -2,18 +2,40 @@ import type { RelayEvent } from "@/shared/api/types";
 import { mergeMessages } from "./messageMerge";
 import { sortMessages } from "./messageQueryKeys";
 import type { TimelineMessage } from "../types";
-import type { MainTimelineEntry } from "./threadPanel";
+import {
+  normalizeInlineReplyMessage,
+  type MainTimelineEntry,
+} from "./threadPanel";
+import { buildSplitGroups } from "./splitGroups";
 
-/** Flatten presentation only: retain signed reply references and original timestamps. */
+/**
+ * Flatten presentation only: retain signed reply references and original
+ * timestamps. Accepted split parts ride with their original, never by time.
+ */
 export function buildFlatTimelineEntries(
   messages: readonly TimelineMessage[],
 ): MainTimelineEntry[] {
-  return [...messages]
+  const split = buildSplitGroups(messages);
+  return messages
+    .filter((message) => !split.partIds.has(message.id))
     .sort(
       (a, b) =>
         a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
-    .map((message) => ({ message: { ...message, depth: 0 }, summary: null }));
+    .map((message) => {
+      const parts = split.byOriginalId.get(message.id)?.parts;
+      return {
+        message: { ...message, depth: 0 },
+        summary: null,
+        ...(parts
+          ? {
+              splitParts: parts.map((part) =>
+                normalizeInlineReplyMessage(part, 0),
+              ),
+            }
+          : {}),
+      };
+    });
 }
 
 /** Batch settled history once; retain the existing optimistic-send reconciliation. */

@@ -9,6 +9,11 @@ import type { PreparedBackgroundLinkPreviews } from "@/features/messages/lib/lin
 import type { DraftMentionRef } from "@/features/messages/lib/useDrafts";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { MENTION_REFERENCE_TAG } from "@/shared/lib/resolveMentionNames";
+import type { MessageArea } from "@/shared/messages/catalogue";
+import {
+  type UserMessageContext,
+  toUserMessage,
+} from "@/shared/messages/toUserMessage";
 
 export { MENTION_REFERENCE_TAG };
 
@@ -164,8 +169,48 @@ export function getErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function formatMessageSendError(error: unknown) {
-  return `Message failed to send: ${getErrorMessage(error, "Unknown error")}`;
+/**
+ * `toast.error` arguments for a composer failure: the catalogue title, then
+ * reason + next as the description, and "Copy details" for the raw text.
+ */
+export function composerFailureToast(
+  error: unknown,
+  area: MessageArea,
+  vars?: UserMessageContext["vars"],
+): [
+  string,
+  { description: string; action?: { label: string; onClick: () => void } },
+] {
+  const message = toUserMessage(error, { area, vars });
+  const details = message.details;
+  return [
+    message.title,
+    {
+      description: `${message.reason} ${message.next}`,
+      action: details
+        ? {
+            label: "Copy details",
+            onClick: () => {
+              void navigator.clipboard?.writeText(details).catch(() => {});
+            },
+          }
+        : undefined,
+    },
+  ];
+}
+
+/**
+ * One toast for per-agent preparation failures (`"<name>: <raw>"` each):
+ * names go in the title, the first classified cause supplies reason + next,
+ * and every raw line stays in Details.
+ */
+export function mentionFailureToast(errors: readonly string[]) {
+  const names = errors
+    .map((line) => /^([^:]{1,40}): /.exec(line)?.[1])
+    .filter((name): name is string => Boolean(name));
+  return composerFailureToast(errors.join("\n"), "mention", {
+    agent: names.length > 0 ? [...new Set(names)].join(", ") : undefined,
+  });
 }
 
 export function uniqueNormalizedPubkeys(pubkeys: Iterable<string>) {

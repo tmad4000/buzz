@@ -1,3 +1,4 @@
+import { ThreadSidebarPinButton } from "@/features/sidebar/ui/ThreadSidebarPinActions";
 import type { MessageThreadPanelProps } from "./MessageThreadPanel.types";
 import { needsParentQuote } from "../lib/threadParentQuote";
 import { hasNestedReplies } from "../lib/flatThreadView";
@@ -71,6 +72,7 @@ import { useThreadSendScrollReturn } from "./useThreadSendScrollReturn";
 import { useAnchoredScroll } from "./useAnchoredScroll";
 import { selectDeferredListRenderState } from "@/features/messages/lib/timelineSnapshot";
 import { selectThreadRowHighlight } from "@/features/messages/lib/threadReplyHighlight";
+import { splitPartsOf } from "@/features/messages/lib/splitGroups";
 
 const EMPTY_THREAD_REPLIES: MainTimelineEntry[] = [];
 const THREAD_PANEL_SUMMARY_INDENT_OFFSET_REM = 0;
@@ -205,7 +207,7 @@ export function MessageThreadPanel({
     () =>
       allThreadMessages ?? [
         ...(threadHead ? [threadHead] : []),
-        ...threadReplies.map((e) => e.message),
+        ...threadReplies.flatMap((e) => [e.message, ...(e.splitParts ?? [])]),
       ],
     [allThreadMessages, threadHead, threadReplies],
   );
@@ -669,6 +671,7 @@ export function MessageThreadPanel({
                 videoReviewCommentRootId={videoReviewPresentation?.commentRootIdsByMessageId.get(
                   threadHead.id,
                 )}
+                splitParts={splitPartsOf(sidebar.index, threadHead.id)}
                 videoReviewContext={videoReviewPresentation?.contextsByMessageId.get(
                   threadHead.id,
                 )}
@@ -936,6 +939,7 @@ export function MessageThreadPanel({
                           videoReviewCommentRootId={videoReviewPresentation?.commentRootIdsByMessageId.get(
                             entry.message.id,
                           )}
+                          splitParts={entry.splitParts}
                           videoReviewContext={videoReviewPresentation?.contextsByMessageId.get(
                             entry.message.id,
                           )}
@@ -1154,10 +1158,16 @@ export function MessageThreadPanel({
             <MessageThreadPanelHeader
               headerLeading={headerLeading}
               headerTrailing={
-                hasStoredDisclosure &&
-                (flat || hasNestedReplies(sidebar.index, threadHead.id)) ? (
-                  <ThreadOrderSetting flat={flat} onChange={setFlat} />
-                ) : null
+                <>
+                  {hasStoredDisclosure &&
+                  (flat || hasNestedReplies(sidebar.index, threadHead.id)) ? (
+                    <ThreadOrderSetting flat={flat} onChange={setFlat} />
+                  ) : null}
+                  <ThreadSidebarPinButton
+                    channelId={channelId}
+                    threadHead={threadHead}
+                  />
+                </>
               }
               headerTitle={headerTitle}
               headerTitleAriaLabel={headerTitleAriaLabel}

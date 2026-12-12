@@ -455,6 +455,7 @@ test("DM routing stays scoped and failed durable admission keeps draft for expli
   });
   const editor = main.getByTestId("message-input");
   const admission = await failNextAdmission(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   try {
     await editor.fill("Private invoice review follow-up");
     await main.getByTestId("send-to-thread").click();
@@ -464,11 +465,19 @@ test("DM routing stays scoped and failed durable admission keeps draft for expli
     );
     await expect(menu).not.toContainText("Welcome to #general");
     await menu.getByRole("menuitem").first().click();
-    await expect(
-      page.getByText("Routing test: durable storage unavailable", {
-        exact: false,
-      }),
-    ).toBeVisible();
+    // The failure is explained in catalogue copy; the raw storage error is
+    // never inline, only behind the toast's "Copy details".
+    const failureToast = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Buzz couldn't finish this." });
+    await expect(failureToast).toBeVisible();
+    await expect(failureToast).not.toContainText(
+      "Routing test: durable storage unavailable",
+    );
+    await failureToast.getByRole("button", { name: "Copy details" }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toContain("Routing test: durable storage unavailable");
     await expect(editor).toContainText("Private invoice review follow-up");
     expect(await admission.count()).toBe(1);
     expect(await published(page)).toEqual([]);
@@ -583,8 +592,15 @@ test("DM committed publish failure keeps the queued reply and explicit Retry del
   const queued = panel
     .getByRole("article", { name: "Queued message" })
     .filter({ hasText: "Committed DM reply remains queued" });
-  await expect(queued).toContainText("Could not send");
-  await expect(queued).toContainText("Routing test: committed rejection");
+  await expect(queued).toContainText("Not sent");
+  // Raw rejection text is never inline; it is one click away under Details.
+  await expect(queued).toContainText("Buzz couldn't finish this.");
+  await expect(queued).not.toContainText("Routing test: committed rejection");
+  await queued.getByTestId("user-message-details-toggle").click();
+  await expect(page.getByTestId("user-message-details")).toContainText(
+    "Routing test: committed rejection",
+  );
+  await page.keyboard.press("Escape");
   await expect(editor).toBeEmpty();
   const rowId = await queued.getAttribute("data-outbox-id");
   expect(rowId).toBeTruthy();

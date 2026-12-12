@@ -1,6 +1,7 @@
 import { Ban, CircleSlash, Clock, ShieldCheck, UserMinus } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { toastError } from "@/shared/messages/toastUserMessage";
 
 import { useRemoveChannelMemberMutation } from "@/features/channels/hooks";
 import {
@@ -93,9 +94,7 @@ export function MessageModerationMenuItems({
         await action();
         toast.success(success);
       } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Moderation action failed",
-        );
+        toastError(error, { area: "moderation_action" });
       }
     },
     [],

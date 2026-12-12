@@ -477,9 +477,12 @@ async function expectWelcomeComposerBannerCompletesAfterPersonaMention(
   await input.fill(content);
   await input.press("Escape");
   await page.getByTestId("send-message").click();
-  await expect(
-    page.getByText("The mention @Fizz is ambiguous.", { exact: false }),
-  ).toBeVisible();
+  // Catalogue copy (mention.ambiguous); the raw error is only in Details.
+  const ambiguous = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "@Fizz matches more than one person." });
+  await expect(ambiguous).toBeVisible();
+  await expect(ambiguous).not.toContainText("The mention @Fizz is ambiguous.");
   await expect(input).toHaveText(content);
   await expect(banner).toHaveAttribute("data-state", "prompt");
   expect(await sentRecipients()).toEqual([]);

@@ -1,3 +1,4 @@
+import { HttpStatusError } from "@/shared/messages/toUserMessage";
 import { relayClient } from "@/shared/api/relayClient";
 import { getRelayHttpUrl, signRelayEvent } from "@/shared/api/tauri";
 import {
@@ -242,8 +243,11 @@ async function moderationGet<T>(pathWithQuery: string): Promise<T> {
     headers: { Authorization: authorization },
   });
   if (!response.ok) {
-    throw new Error(
-      `Moderation request failed (${response.status}): ${pathWithQuery}`,
+    // Status and internal API path are diagnostics: Details only, never copy.
+    throw new HttpStatusError(
+      response.status,
+      `GET ${pathWithQuery}`,
+      "Moderation data didn't load.",
     );
   }
   return (await response.json()) as T;

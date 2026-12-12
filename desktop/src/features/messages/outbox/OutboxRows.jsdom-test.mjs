@@ -212,7 +212,7 @@ test("a will-retry send keeps the stuck-send reason visible in the slim row", as
     // The reason is part of the polite live region, not only a tooltip.
     assert.equal(
       slim.querySelector('[role="status"]').textContent,
-      "Not sent yet · will retryWaiting for this community's account to be available.",
+      "Not sent yet · will retryThis community's account isn't available yet. Buzz sends it once the account is ready.",
     );
   } finally {
     await cleanup();
@@ -242,13 +242,21 @@ test("a refused send expands to the full card with its reason and a same-id Retr
     assert.equal(card.dataset.outboxId, "row-1");
     assert.ok(card.textContent.includes("Second line stays in the card"));
     const status = card.querySelector('[role="status"]');
-    assert.ok(status.textContent.includes("Could not send"));
-    assert.ok(status.textContent.includes("Routing test: committed rejection"));
+    assert.ok(status.textContent.includes("Not sent"));
+    // Unclassified raw text is never inline: the catalogue reason and next
+    // step are, and the raw text sits behind Details.
+    assert.ok(status.textContent.includes("Buzz couldn't finish this."));
+    assert.ok(!card.textContent.includes("Routing test: committed rejection"));
+    assert.ok(
+      card.querySelector('[data-testid="user-message-details-toggle"]'),
+    );
     const buttons = [...card.querySelectorAll("button")].map(
       (button) => button.textContent,
     );
-    assert.deepEqual(buttons, ["Retry", "Edit", "Delete"]);
-    const retry = card.querySelector("button");
+    assert.deepEqual(buttons, ["Details", "Retry", "Edit", "Delete"]);
+    const retry = [...card.querySelectorAll("button")].find(
+      (button) => button.textContent === "Retry",
+    );
     retry.focus();
     await act(async () => {
       retry.click();
@@ -386,7 +394,10 @@ test("one status node survives sending -> refused, so the refusal is announced",
     assert.equal(card.dataset.outboxPresentation, "card");
     assert.equal(card.querySelectorAll('[role="status"]').length, 1);
     assert.equal(card.querySelector('[role="status"]'), status);
-    assert.equal(status.textContent, "Could not sendblocked: policy");
+    assert.equal(
+      status.textContent,
+      "Not sentThe community blocked this action. Ask a community admin.",
+    );
   } finally {
     await cleanup();
   }
@@ -450,7 +461,7 @@ test("labels cover every state truthfully", () => {
     "Delivery not confirmed · will retry",
   );
   assert.equal(label({ state: "sending" }), "Sending…");
-  assert.equal(label({ state: "failed" }), "Could not send");
+  assert.equal(label({ state: "failed" }), "Not sent");
   assert.equal(
     label({ state: "failed", deliveryUncertain: true }),
     "Delivery not confirmed",

@@ -225,6 +225,30 @@ test("nested choices synchronize with the side panel and beat later Expanded def
   fs.mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: `${shots}/shared-saved-collapse.png` });
 });
+test("Open full thread shows a long discussion from the inline preview in one click", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installMockBridge(page);
+  await page.goto("/");
+  await ready(page);
+  await preferences(page, "expanded", "expanded");
+  const emit = emitter(page);
+  const root = await emit("A thirty-reply discussion");
+  for (let i = 1; i <= 30; i++) await emit(`Long reply ${i}`, root.id);
+
+  const box = inline(page, root.id);
+  await expect(box.getByTestId("message-row")).toHaveCount(8);
+  await box.getByRole("button", { name: "Open full thread" }).click();
+  const panel = page.getByTestId("message-thread-panel");
+  await expect(panel.getByText("Long reply 1", { exact: true })).toHaveCount(1);
+  await expect(panel.getByText("Long reply 30", { exact: true })).toHaveCount(
+    1,
+  );
+  expect(errors).toEqual([]);
+});
+
 test("Expanded uses bounded pages/rows and does not acknowledge unloaded replies", async ({
   page,
 }) => {
@@ -281,8 +305,11 @@ test("Expanded uses bounded pages/rows and does not acknowledge unloaded replies
   const initial = await reads();
   expect(initial.length).toBeGreaterThan(0);
   expect(initial.every((read) => read.limit === 20 && !read.cursor)).toBe(true);
-  await box.getByRole("button", { name: "More replies", exact: true }).click();
-  await expect(box.getByTestId("message-row")).toHaveCount(28);
+  await expect(box.getByTestId("inline-thread-hidden-count")).toHaveText(
+    "47 more replies",
+  );
+  await box.getByRole("button", { name: /^Show all 55 replies\b/ }).click();
+  await expect(box.getByTestId("message-row")).toHaveCount(55);
   expect(await marker(page, lastId)).toBeNull();
   expect((await reads()).every((read) => read.limit === 20)).toBe(true);
   fs.mkdirSync(shots, { recursive: true });

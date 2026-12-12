@@ -2,6 +2,8 @@ import { offlineNeedsConnection } from "@/shared/api/offlineConnection";
 import { OutboxContext } from "../outbox/OutboxProvider";
 import { OutboxRows } from "../outbox/OutboxRows";
 import * as React from "react";
+import { toUserMessage } from "@/shared/messages/toUserMessage";
+import { UserMessageNotice } from "@/shared/messages/UserMessageNotice";
 import { ConversationViewContext } from "@/features/conversations/ConversationViewContext";
 import { ConversationComposerOwnership } from "@/features/conversations/ConversationComposerOwnership";
 import {
@@ -504,7 +506,7 @@ function MessageComposerImpl({
     canFocusConversation,
   );
   useComposerAutofocus(
-    richText.focus,
+    richText.focusEndNow,
     effectiveDraftKey,
     composerDisabled || !autoFocus || Boolean(replyFocusRequest?.pending),
   );
@@ -653,8 +655,11 @@ function MessageComposerImpl({
           revalidateMentionPubkeys: mentions.revalidateMentionPubkeys,
           shouldRestoreComposer: () => canRestoreEditDraftRef.current,
           setDeferredUploadPending: setDeferredEditPending,
-          setUploadError: (message) =>
-            media.setUploadState({ status: "error", message }),
+          setUploadError: (raw) =>
+            media.setUploadState({
+              status: "error",
+              message: toUserMessage(raw, { area: "edit" }),
+            }),
         });
         return;
       }
@@ -1041,17 +1046,14 @@ function MessageComposerImpl({
                 })
               }
             />
-            {media.uploadState.status === "error" ? (
-              <div className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                Upload failed: {media.uploadState.message}
-                <button
-                  className="ml-2 underline"
-                  onClick={() => media.setUploadState({ status: "idle" })}
-                  type="button"
-                >
-                  Dismiss
-                </button>
-              </div>
+            {media.uploadState.status === "error" &&
+            media.uploadState.message ? (
+              <UserMessageNotice
+                className="mb-2"
+                message={media.uploadState.message}
+                onDismiss={() => media.setUploadState({ status: "idle" })}
+                testId="composer-upload-error"
+              />
             ) : null}
             {composerLinkPreviews}
             <output

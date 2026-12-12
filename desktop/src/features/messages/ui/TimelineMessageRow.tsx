@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/cn";
 import { MessageRow } from "./MessageRow";
 import { MessageThreadSummaryRow } from "./MessageThreadSummaryRow";
 import { SystemMessageRow } from "./SystemMessageRow";
+import { SplitPartRows } from "./SplitPartRows";
 
 export type ThreadSummaryRenderer = (
   message: TimelineMessage,
@@ -190,6 +191,23 @@ export function MessageRowItem({
   const isSearchMatch = searchMatchingMessageIds?.has(message.id) ?? false;
   const isSearchActive = message.id === searchActiveMessageId;
 
+  // With an inline thread, the thread owns the root's parts (the channel window
+  // carries top-level rows only); otherwise the row renders the group itself.
+  const splitParts = renderThreadSummary ? null : (
+    <SplitPartRows
+      parts={entry.splitParts}
+      channelId={channelId}
+      currentPubkey={currentPubkey}
+      hideAgentAccessBadge={hideAgentAccessBadges}
+      onDelete={onDelete}
+      onEdit={onEdit}
+      onReply={onReply}
+      onToggleReaction={onToggleReaction}
+      profiles={profiles}
+      showDepthGuides={false}
+    />
+  );
+
   if (summary && onOpenThread) {
     const isHighlighted = message.id === highlightedMessageId || isSearchActive;
     return (
@@ -244,6 +262,7 @@ export function MessageRowItem({
           showDepthGuides={false}
           videoReviewContext={videoReviewContext}
         />
+        {splitParts}
         {renderThreadSummary ? (
           renderThreadSummary(message, summary)
         ) : (
@@ -252,7 +271,18 @@ export function MessageRowItem({
             message={message}
             onOpenThread={onOpenThread}
             showDepthGuides={false}
-            summary={summary}
+            summary={
+              entry.splitParts
+                ? {
+                    ...summary,
+                    // Parts render above; the count is replies only.
+                    replyCount: Math.max(
+                      0,
+                      summary.replyCount - entry.splitParts.length,
+                    ),
+                  }
+                : summary
+            }
             summaryIndentOffsetRem={-THREAD_REPLY_ROW_MARGIN_INLINE_REM}
             unreadCount={threadUnreadCounts?.get(message.id)}
           />
@@ -312,6 +342,7 @@ export function MessageRowItem({
         showDepthGuides={false}
         videoReviewContext={videoReviewContext}
       />
+      {splitParts}
       {footer}
     </div>
   );

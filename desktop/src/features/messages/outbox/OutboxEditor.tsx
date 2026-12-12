@@ -1,5 +1,4 @@
 import { DraftEditorPresentationContext } from "@/features/conversations/ConversationDraftEditors";
-import { toast } from "sonner";
 import { messageMentionPubkeys } from "../lib/messageMentionPubkeys";
 import { MessageComposer } from "../ui/MessageComposer";
 import { loadDraftEntry, persistDraftEntry } from "../lib/useDrafts";
@@ -11,6 +10,7 @@ import {
 import { saveQueuedAttachmentsForDraft } from "../lib/backgroundMediaUploadStore";
 import { beginOutboxEdit, cancelOutboxEdit, editOutbox } from "./runtime";
 import type { OutboxRecord } from "./types";
+import { toastError } from "@/shared/messages/toastUserMessage";
 
 export const outboxEditKey = (id: string): string => `outbox-edit:${id}`;
 
@@ -97,7 +97,9 @@ export function OutboxEditor({
             onClick={() => {
               void cancelOutboxEdit(row.id)
                 .then(onClose)
-                .catch((error: unknown) => toast.error(String(error)));
+                .catch((error: unknown) =>
+                  toastError(error, { area: "generic" }),
+                );
             }}
           >
             Cancel edit

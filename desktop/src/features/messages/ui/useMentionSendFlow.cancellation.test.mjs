@@ -518,9 +518,8 @@ for (const upload of [false, true]) {
       );
     }
     assert.equal(s.options.contentRef.current, TEXT);
-    assert.deepEqual(s.events("error"), [
-      ["error", "Message failed to send: relay rejected publication"],
-    ]);
+    // Catalogue title; the raw relay text is only behind "Copy details".
+    assert.deepEqual(s.events("error"), [["error", "Message not sent"]]);
     assert.equal(s.result.current.isPreparingMentionSend, false);
   });
 }

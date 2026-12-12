@@ -66,6 +66,9 @@ export function useUnseenReplyEvidence(
         id: event.id,
         createdAt: event.created_at,
         pubkey: event.pubkey,
+        // Lets split grouping validate parts (they inherit the original's state).
+        signerPubkey: event.pubkey,
+        tags: event.tags,
         rootId: thread.rootId ?? rootId,
         parentId: thread.parentId,
         kind: event.kind,

@@ -34,8 +34,9 @@ import { buildCustomEmojiTags } from "@/shared/lib/customEmojiTags";
 import {
   dedupeQueuedAgentWakes,
   enqueueAgentWake,
-  formatMessageSendError,
+  composerFailureToast,
   getErrorMessage,
+  mentionFailureToast,
   mentionRevalidationOptions,
   withoutInvitingRecipients,
   mergeMentionRecipients,
@@ -46,7 +47,6 @@ import {
   uniqueNormalizedPubkeys,
 } from "./useMentionSendFlow.helpers";
 import { buildAgentAddressMentionTags } from "@/features/messages/lib/agentAddressMention.mjs";
-import { AgentMentionAuthorizationError } from "@/features/messages/lib/agentMentionRevalidation";
 import type { UseMentionSendFlowOptions } from "./useMentionSendFlow.types";
 
 export function useMentionSendFlow({
@@ -536,14 +536,9 @@ export function useMentionSendFlow({
             return;
           }
           if (agentReadiness.errors.length > 0) {
-            const message =
-              agentReadiness.errors.length === 1
-                ? `Could not prepare agent mention: ${agentReadiness.errors[0]}`
-                : `Could not prepare agent mentions: ${agentReadiness.errors.join(
-                    "; ",
-                  )}`;
-            setNonMemberPromptError(message);
-            toast.error(message);
+            const failure = mentionFailureToast(agentReadiness.errors);
+            setNonMemberPromptError(`${failure[0]}. ${failure[1].description}`);
+            toast.error(...failure);
             return restoreComposerAfterFailure();
           }
           if (
@@ -559,12 +554,11 @@ export function useMentionSendFlow({
               if (isSendCancelled()) return restoreComposerAfterFailure();
             } catch (error) {
               if (isSendCancelled()) return restoreComposerAfterFailure();
-              const message = `Could not add mentioned agent to the Huddle: ${getErrorMessage(
-                error,
-                "Huddle enrollment failed.",
-              )}`;
-              setNonMemberPromptError(message);
-              toast.error(message);
+              const failure = composerFailureToast(error, "mention");
+              setNonMemberPromptError(
+                `${failure[0]}. ${failure[1].description}`,
+              );
+              toast.error(...failure);
               return restoreComposerAfterFailure();
             }
           }
@@ -732,20 +726,14 @@ export function useMentionSendFlow({
                   await finishSend(uploaded, signal);
                 } catch (error) {
                   restoreComposerAfterFailure();
-                  toast.error(
-                    error instanceof AgentMentionAuthorizationError
-                      ? error.message
-                      : formatMessageSendError(error),
-                  );
+                  toast.error(...composerFailureToast(error, "send"));
                 } finally {
                   settleUpload();
                 }
               },
               onError: (error) => {
                 restoreComposerAfterFailure();
-                toast.error(
-                  `Upload failed: ${getErrorMessage(error, "Unknown error")}`,
-                );
+                toast.error(...composerFailureToast(error, "upload"));
                 settleUpload();
               },
               onCancel: () => {
@@ -764,19 +752,13 @@ export function useMentionSendFlow({
               await finishSend([]);
             } catch (error) {
               restoreComposerAfterFailure();
-              toast.error(
-                error instanceof AgentMentionAuthorizationError
-                  ? error.message
-                  : formatMessageSendError(error),
-              );
+              toast.error(...composerFailureToast(error, "send"));
             }
           }
         } catch (error) {
           if (error instanceof OutboxRemovedError) return;
           restoreComposerAfterFailure();
-          toast.error(
-            getErrorMessage(error, "Could not send message. Please retry."),
-          );
+          toast.error(...composerFailureToast(error, "send"));
         } finally {
           if (draft.preparedLinkPreviews) {
             activePreparedLinkPreviews.delete(draft.preparedLinkPreviews);
@@ -904,14 +886,9 @@ export function useMentionSendFlow({
         );
         if (isSendCancelled()) return;
         if (personaMentionResult.errors.length > 0) {
-          const message =
-            personaMentionResult.errors.length === 1
-              ? `Could not create agent mention: ${personaMentionResult.errors[0]}`
-              : `Could not create agent mentions: ${personaMentionResult.errors.join(
-                  "; ",
-                )}`;
-          setNonMemberPromptError(message);
-          toast.error(message);
+          const failure = mentionFailureToast(personaMentionResult.errors);
+          setNonMemberPromptError(`${failure[0]}. ${failure[1].description}`);
+          toast.error(...failure);
           return;
         }
         const createdPersonaAgentPubkeys = personaMentionResult.pubkeys;
@@ -1005,9 +982,7 @@ export function useMentionSendFlow({
         sendPromoted = true;
         await completeSend(pendingDraft, pubkeys);
       } catch (error) {
-        toast.error(
-          getErrorMessage(error, "Could not prepare mentions. Please retry."),
-        );
+        toast.error(...composerFailureToast(error, "mention"));
       } finally {
         if (!sendPromoted) {
           if (preparedLinkPreviews) {

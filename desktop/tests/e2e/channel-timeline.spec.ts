@@ -1015,11 +1015,21 @@ test("a failed Timeline send creates no receipt and leaves the draft and reading
       ).length,
   );
   const admission = await failNextReadingAdmission(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   try {
     await sendReadingMessage(surface, "This synthetic draft must stay");
-    await expect(
-      page.getByText("Synthetic send rejected", { exact: false }),
-    ).toBeVisible();
+    // The failure is explained in catalogue copy; the raw error is never
+    // inline, only behind the toast's "Copy details".
+    const failureToast = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Message not sent" });
+    await expect(failureToast).toBeVisible();
+    await expect(failureToast).toContainText("Buzz couldn't finish this.");
+    await expect(failureToast).not.toContainText("Synthetic send rejected");
+    await failureToast.getByRole("button", { name: "Copy details" }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toContain("Synthetic send rejected");
     await expect(surface.getByTestId("message-input")).toHaveText(
       "This synthetic draft must stay",
     );

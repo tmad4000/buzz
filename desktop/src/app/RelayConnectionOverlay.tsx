@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle } from "lucide-react";
 
 import { SidebarRelayConnectionCard } from "@/features/sidebar/ui/SidebarRelayConnectionCard";
 import type { useSidebarRelayConnectionCard } from "@/features/sidebar/ui/useSidebarRelayConnectionCard";
 import { cn } from "@/shared/lib/cn";
+import { toUserMessage } from "@/shared/messages/toUserMessage";
+import { UserMessageNotice } from "@/shared/messages/UserMessageNotice";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { useRelayConnection } from "@/shared/api/useRelayConnection";
 import { useSidebar } from "@/shared/ui/sidebar";
@@ -97,12 +98,12 @@ export function RelayConnectionOverlay({
           transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
         >
           <div
-            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-background px-3 py-2.5 text-sm text-destructive shadow-md"
+            className="pointer-events-auto rounded-xl bg-background shadow-md"
             data-testid="relay-error-overlay"
-            role="alert"
           >
-            <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span className="flex-1">{errorMessage}</span>
+            <UserMessageNotice
+              message={toUserMessage(errorMessage, { area: "relay" })}
+            />
           </div>
         </motion.div>
       ) : null}

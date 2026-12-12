@@ -28,6 +28,8 @@ const modules = {
     'export const MessageThreadRow=({message})=>React.createElement("div",{"data-message-id":message.id},message.body,React.createElement("button",{"data-reply-action":message.id},"Reply"));',
   "@/features/messages/ui/MessageThreadSummaryRow":
     'export const MessageThreadSummaryRow=({message,expanded,onOpenThread})=>React.createElement("button",{"data-thread-head-id":message.id,"aria-expanded":expanded,onClick:()=>onOpenThread(message)},"Replies");',
+  "@/features/messages/ui/SplitPartRows":
+    "export const SplitPartRows=()=>null;",
   "@/features/messages/ui/MessageThreadReplyState":
     "export const ThreadRepliesErrorCard=()=>null;",
 };
@@ -129,6 +131,7 @@ test("a mounted inline answer retains its granted ancestry after edits/count cha
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const opened = [];
   const render = async (entry = "one", shown = true) =>
     act(() =>
       root.render(
@@ -155,7 +158,7 @@ test("a mounted inline answer retains its granted ancestry after edits/count cha
                   profiles,
                   disabled: false,
                   isSending: false,
-                  onOpenThread: () => {},
+                  onOpenThread: (message) => opened.push(message.id),
                   onSend: async () => {},
                 })
               : null,
@@ -181,9 +184,9 @@ test("a mounted inline answer retains its granted ancestry after edits/count cha
     assert.ok(node.textContent.includes(short));
     events = [
       ...events,
-      ...[4, 5, 6].map((i) =>
+      ...Array.from({ length: 28 }, (_, i) =>
         event(
-          String(i).repeat(64),
+          (i + 4).toString(16).padStart(64, "0"),
           other,
           `More context ${i}`,
           rootId,
@@ -197,6 +200,12 @@ test("a mounted inline answer retains its granted ancestry after edits/count cha
       node.textContent.includes(short),
       "growing beyond four replies must not hide the granted answer",
     );
+    const openFullThread = [...node.querySelectorAll("button")].find(
+      (button) => button.textContent === "Open full thread",
+    );
+    assert.ok(openFullThread, "a bounded preview offers the full thread");
+    await act(() => openFullThread.click());
+    assert.deepEqual(opened, [rootId]);
     await render("one", false);
     await render();
     assert.ok(

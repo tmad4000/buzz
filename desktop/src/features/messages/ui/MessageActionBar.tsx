@@ -1,3 +1,7 @@
+import {
+  canPinThreadRoot,
+  ThreadSidebarPinMenuItem,
+} from "@/features/sidebar/ui/ThreadSidebarPinActions";
 import { ForwardToAgentAction } from "@/features/forward-agent/ForwardToAgentAction";
 import {
   useDeviceOffline,
@@ -191,6 +195,9 @@ function MoreActionsMenu({
               disabled={offline}
               messageId={message.id}
             />
+          ) : null}
+          {channelId && canPinThreadRoot(message) ? (
+            <ThreadSidebarPinMenuItem channelId={channelId} message={message} />
           ) : null}
           {onEdit ? (
             <DropdownMenuItem

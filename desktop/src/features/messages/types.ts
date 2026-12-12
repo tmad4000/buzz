@@ -54,4 +54,6 @@ export type TimelineMessage = {
   kind?: number;
   tags?: string[][];
   reactions?: TimelineReaction[];
+  /** Set only on an accepted `buzz-split` part rendered inside its group. */
+  split?: import("./lib/splitGroups").SplitPartInfo;
 };

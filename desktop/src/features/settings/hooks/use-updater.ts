@@ -4,6 +4,11 @@ import { allowAppRestart } from "@/shared/lib/appRestartGuard";
 import { explicitUpdate } from "./explicitUpdate";
 import { discoverSignedForkUpdate } from "./signedForkUpdate";
 import { appBuild } from "@/shared/lib/appBuild";
+import {
+  type UserMessage,
+  toUserMessage,
+  userMessageText,
+} from "@/shared/messages/toUserMessage";
 import { FORK_RELEASE_FEED, newerForkRelease } from "../forkRelease";
 
 export type UpdateStatus =
@@ -15,7 +20,13 @@ export type UpdateStatus =
   | { state: "downloading" }
   | { state: "installing" }
   | { state: "ready"; message?: string }
-  | { state: "error"; message: string }
+  | {
+      state: "error";
+      /** Catalogue copy (title. reason next); never raw updater text. */
+      message: string;
+      /** The same message, with the raw error kept in `details`. */
+      notice?: UserMessage;
+    }
   | {
       state: "manual-required";
       version: string;
@@ -59,9 +70,12 @@ export function useUpdater() {
             if (request !== generation.current) return;
             if (state === "available")
               setStatus({ state, version: signed.version, message });
-            else if (state === "error")
-              setStatus({ state, message: message ?? "Update failed" });
-            else setStatus({ state, ...(message ? { message } : {}) });
+            else if (state === "error") {
+              const notice = toUserMessage(message, {
+                area: "updater_install",
+              });
+              setStatus({ state, message: userMessageText(notice), notice });
+            } else setStatus({ state, ...(message ? { message } : {}) });
           },
         );
         setStatus({ state: "available", version: signed.version });
@@ -95,15 +109,11 @@ export function useUpdater() {
       else if (manual.current)
         setStatus({ state: releases.length ? "up-to-date" : "unavailable" });
     } catch (error) {
+      const notice = toUserMessage(error, { area: "updater_check" });
       if (request === generation.current)
-        setLatestCheck(
-          `Check failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        setLatestCheck(userMessageText(notice));
       if (request === generation.current && manual.current)
-        setStatus({
-          state: "error",
-          message: error instanceof Error ? error.message : String(error),
-        });
+        setStatus({ state: "error", message: userMessageText(notice), notice });
     } finally {
       if (request === generation.current) {
         inFlight.current = false;

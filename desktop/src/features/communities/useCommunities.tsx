@@ -174,6 +174,11 @@ export function useCommunities(): UseCommunitiesReturn {
   return ctx;
 }
 
+/** Active community, or null outside a provider (menus rendered in isolation). */
+export function useOptionalActiveCommunity(): Community | null {
+  return useContext(CommunitiesContext)?.activeCommunity ?? null;
+}
+
 function useCommunitiesInternal(): UseCommunitiesReturn {
   const [communities, setCommunitiesState] =
     useState<Community[]>(loadCommunities);

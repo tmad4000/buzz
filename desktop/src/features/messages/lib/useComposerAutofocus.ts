@@ -24,6 +24,15 @@ import { ConversationViewContext } from "@/features/conversations/ConversationVi
  *    channel, or in-flight send at the moment of mount).
  *  - Skip if focus already lives in another text-entry surface (open
  *    dialog input, search box, etc.) so we don't yank focus from the user.
+ *  - When the editor becomes ready after navigation (`focus` changes
+ *    identity for the same draft key), focus it only if focus has not moved
+ *    since that navigation. Otherwise a late editor would take focus back
+ *    from a control or open popover the user reached meanwhile (bead
+ *    buzz-lanes-d0j).
+ *  - Skip if focus is inside open popper content (a popover, menu or select
+ *    portaled by Radix). A composer that mounts late, as the huddle room's
+ *    does, must not close the menu the user just opened (bead
+ *    buzz-lanes-d0j: the voice menu closed on focus-outside).
  */
 export function useComposerAutofocus(
   focus: () => void,
@@ -38,18 +47,37 @@ export function useComposerAutofocus(
   // second composer must not steal keyboard input from the existing view.
   disabledRef.current = disabled || view !== null;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: draftKey is the trigger; disabled is read via ref
+  const navigationRef = React.useRef<{
+    draftKey: string | null | undefined;
+    active: Element | null;
+  } | null>(null);
+
   React.useEffect(() => {
-    if (disabledRef.current) return;
     if (typeof document === "undefined") return;
     const active = document.activeElement as HTMLElement | null;
+    const navigation = navigationRef.current;
+    // Record every navigation, even a disabled one, so returning to an
+    // earlier draft is a fresh navigation rather than a late re-run.
+    if (!navigation || navigation.draftKey !== draftKey) {
+      navigationRef.current = { draftKey, active };
+      if (disabledRef.current) return;
+    } else if (disabledRef.current) {
+      return;
+    } else if (
+      active &&
+      active !== document.body &&
+      active !== navigation.active
+    ) {
+      return;
+    }
     if (active && active !== document.body) {
       const tag = active.tagName;
       if (
         tag === "INPUT" ||
         tag === "TEXTAREA" ||
         tag === "SELECT" ||
-        active.isContentEditable
+        active.isContentEditable ||
+        active.closest("[data-radix-popper-content-wrapper]")
       ) {
         return;
       }

@@ -6,6 +6,12 @@ import {
   TEST_IDENTITIES,
 } from "../helpers/bridge";
 
+// A failed mention authorization: chat sends, edits and readiness checks show
+// the message-catalogue reason (agent.unauthorized); forum and invite-dialog
+// paths still show the authored error. Either names the same specific cause.
+const MENTION_AUTHORIZATION_FAILURE =
+  /Could not authorize a mentioned agent|Buzz couldn't authorize a mentioned agent/;
+
 const OWNER = "deadbeef".repeat(8);
 const REMOTE = "ed".repeat(32);
 const GENERAL = "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50";
@@ -175,7 +181,7 @@ test("selected owned agent revoked before add keeps draft and sends nothing", as
   }, REMOTE);
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
-    page.getByText(/Could not authorize a mentioned agent/),
+    page.getByText(MENTION_AUTHORIZATION_FAILURE).first(),
   ).toBeVisible();
   await expect(page.getByTestId("message-input")).toHaveText(
     "@RemoteScout hello",
@@ -245,7 +251,7 @@ test("membership revoked at final publish keeps draft and emits no message", asy
   });
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
-    page.getByText(/Could not authorize a mentioned agent/),
+    page.getByText(MENTION_AUTHORIZATION_FAILURE).first(),
   ).toBeVisible();
   await expect(page.getByTestId("message-input")).toHaveText(
     "@RemoteScout hello",
@@ -679,7 +685,7 @@ for (const incoming of ["B preserved"]) {
     }, REMOTE);
     await releaseInviteCommand(page);
     await expect(
-      page.getByText(/Could not authorize a mentioned agent/),
+      page.getByText(MENTION_AUTHORIZATION_FAILURE).first(),
     ).toBeVisible();
     await page.waitForTimeout(300);
     expect(await sent(page)).toEqual([]);

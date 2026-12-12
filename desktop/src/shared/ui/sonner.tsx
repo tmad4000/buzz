@@ -12,9 +12,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={isDark ? "dark" : "light"}
       // Passive feedback must not cover conversation controls. Only visible
       // toast actions remain pointer targets; live-region/focus behavior stays.
+      // Error toasts are not passive: they take hover (pausing the timer) and
+      // their text can be selected and copied (message standard §2.2).
       className={
         "toaster group pointer-events-none " +
         "[&_[data-sonner-toast]]:pointer-events-none " +
+        "[&_[data-sonner-toast][data-type=error][data-visible=true]]:pointer-events-auto " +
+        "[&_[data-sonner-toast][data-type=error]]:select-text " +
         "[&_[data-sonner-toast][data-visible=true]_button]:pointer-events-auto " +
         "[&_[data-sonner-toast][data-visible=true]_a[href]]:pointer-events-auto"
       }

@@ -1,10 +1,15 @@
 import * as React from "react";
+import { isSignedSplitPart } from "@/features/messages/lib/splitGroups";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { channelsQueryKey } from "@/features/channels/hooks";
 import { updateChannelLastMessageAt } from "@/features/channels/lib/channelRecency";
 import { mergeTimelineCacheMessages } from "@/features/messages/hooks";
-import { channelMessagesKey } from "@/features/messages/lib/messageQueryKeys";
+import {
+  channelMessagesKey,
+  channelWindowKey,
+} from "@/features/messages/lib/messageQueryKeys";
+import type { ChannelWindowStore } from "@/features/messages/lib/channelWindowStore";
 import {
   getChannelIdFromTags,
   isThreadReply,
@@ -256,10 +261,28 @@ export function useLiveChannelUpdates(
     }
 
     const isDmChannel = dmChannelMap.has(channelId);
+    // A validated split part inherits its original's read state: no unread,
+    // mention or notification of its own. Unknown originals fail open.
+    const isSplitPart = isSignedSplitPart(event, (id) => {
+      const byId = (candidate: RelayEvent) => candidate.id === id;
+      const windowStore = queryClient.getQueryData<ChannelWindowStore>(
+        channelWindowKey(channelId),
+      );
+      return (
+        queryClient
+          .getQueryData<RelayEvent[]>(channelMessagesKey(channelId))
+          ?.find(byId) ??
+        windowStore?.liveOverlay.find(byId) ??
+        windowStore?.pages
+          .flatMap((page) => page.rows)
+          .find((row) => row.event.id === id)?.event
+      );
+    });
     // Mention kinds are already in the channel stream. Keep Home's narrower
     // kind/recipient policy without opening a second REQ for every channel.
     if (
       options.onLiveMention &&
+      !isSplitPart &&
       HOME_MENTION_EVENT_KINDS.some((kind) => kind === event.kind) &&
       isExternalMentionEvent(event, normalizedCurrentPubkey) &&
       hasMentionForEvent(event, normalizedCurrentPubkey) &&
@@ -295,6 +318,8 @@ export function useLiveChannelUpdates(
     // reactions / edits / system messages aren't "new content".
     const isExternalTriggerEvent =
       isUnreadTriggerKind &&
+      // Split parts inherit the original's read state: no unread, no alert.
+      !isSplitPart &&
       (normalizedCurrentPubkey.length === 0 ||
         event.pubkey.toLowerCase() !== normalizedCurrentPubkey);
     const isFirstNotificationDelivery =

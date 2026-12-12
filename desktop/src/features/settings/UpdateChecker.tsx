@@ -1,3 +1,4 @@
+import { UserMessageNotice } from "@/shared/messages/UserMessageNotice";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useUpdaterContext } from "./hooks/UpdaterProvider";
 import { Button } from "@/shared/ui/button";
@@ -160,9 +161,19 @@ export function UpdateChecker() {
         {status.state === "error" && (
           <SettingsOptionRow>
             <div className="min-w-0">
-              <p className="text-sm font-normal text-destructive">
-                Update failed: {status.message}
-              </p>
+              {status.notice ? (
+                <UserMessageNotice
+                  message={status.notice}
+                  testId="update-error"
+                />
+              ) : (
+                <p
+                  className="text-sm font-normal text-destructive"
+                  role="alert"
+                >
+                  {status.message}
+                </p>
+              )}
             </div>
             <Button variant="outline" size="sm" onClick={checkForUpdate}>
               Retry

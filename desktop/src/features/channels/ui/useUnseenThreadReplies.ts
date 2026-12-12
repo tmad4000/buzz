@@ -2,6 +2,10 @@ import * as React from "react";
 import { useConversationReadAdmission } from "@/features/conversations/ConversationViewContext";
 import { unseenRepliesByRoot } from "../lib/unseenReplies";
 import type { TimelineMessage } from "@/features/messages/types";
+import {
+  buildSplitGroups,
+  withoutSplitParts,
+} from "@/features/messages/lib/splitGroups";
 
 /** Observation is distinct from inherited unread progress and explicit review. */
 export function useUnseenThreadReplies({
@@ -26,7 +30,7 @@ export function useUnseenThreadReplies({
   const unseenReplies = React.useMemo(
     () =>
       unseenRepliesByRoot(
-        [...timelineMessages, ...panelMessages],
+        withoutAcceptedSplitParts([...timelineMessages, ...panelMessages]),
         currentPubkey,
         getSeenAt,
       ),
@@ -60,4 +64,9 @@ export function useUnseenThreadReplies({
     [canRead, markRead, markSeen, currentPubkey],
   );
   return { unseenReplies, threadUnseenCounts, markVisibleReplies };
+}
+
+/** Split parts inherit their original's read state: never "unseen" replies. */
+function withoutAcceptedSplitParts(messages: TimelineMessage[]) {
+  return withoutSplitParts(messages, buildSplitGroups(messages));
 }

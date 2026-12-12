@@ -681,6 +681,20 @@ export function useRichTextEditor({
   }, [editor]);
 
   /**
+   * Like `focusEnd`, but focuses synchronously. TipTap's focus command defers
+   * DOM focus a frame, so a guard that checked where focus was could be
+   * overtaken by a popover opening in between (bead buzz-lanes-d0j).
+   */
+  const focusEndNow = React.useCallback(() => {
+    if (!editor || editor.isDestroyed || !editor.view.dom.isConnected) return;
+    const tr = editor.state.tr;
+    editor.view.dispatch(
+      tr.setSelection(TextSelection.atEnd(tr.doc)).scrollIntoView(),
+    );
+    editor.view.focus();
+  }, [editor]);
+
+  /**
    * Ensure the editor has DOM focus without moving the ProseMirror
    * selection. If the editor already has focus this is a no-op.
    * Use this for re-render-triggered focus calls (e.g. reply-target
@@ -880,6 +894,7 @@ export function useRichTextEditor({
     restorePlainTextAndFocusEnd,
     focus,
     focusEnd,
+    focusEndNow,
     focusPreserve,
     getPlainTextAndCursor,
     replacePlainTextRange,

@@ -47,6 +47,7 @@ const Row = new Function(
   "TimelineReplyChip",
   "MessageThreadSummaryRow",
   "THREAD_REPLY_ROW_MARGIN_INLINE_REM",
+  "SplitPartRows",
   `${code};return MessageRowItem;`,
 )(
   React,
@@ -60,6 +61,7 @@ const Row = new Function(
   () => null,
   () => null,
   0,
+  () => null,
 );
 
 test("pending to accepted summary preserves the same row DOM and focused Reply", async () => {

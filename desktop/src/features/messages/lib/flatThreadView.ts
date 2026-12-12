@@ -61,10 +61,19 @@ export function buildFlatThreadEntries(
         found.set(child.id, child);
         queue.push(child.id);
       }
+  const { byOriginalId, partIds } = index.splitGroups;
   return [...found.values()]
+    .filter((message) => !partIds.has(message.id))
     .sort(
       (a, b) =>
         a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
-    .map((message) => ({ message: flatMessage(message), summary: null }));
+    .map((message) => {
+      const parts = byOriginalId.get(message.id)?.parts;
+      return {
+        message: flatMessage(message),
+        summary: null,
+        ...(parts ? { splitParts: parts.map(flatMessage) } : {}),
+      };
+    });
 }

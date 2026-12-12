@@ -58,6 +58,7 @@ export default defineConfig({
         "**/message-feedback-snapshots.spec.ts",
         "**/message-copy-link.spec.ts",
         "**/channel-pins.spec.ts",
+        "**/sidebar-thread-pins.spec.ts",
         "**/custom-emoji.spec.ts",
         "**/profile-custom-emoji-status.spec.ts",
         "**/custom-emoji-ui.spec.ts",

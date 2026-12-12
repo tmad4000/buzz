@@ -1,5 +1,6 @@
 import { Pin, PinOff } from "lucide-react";
 import { toast } from "sonner";
+import { toastError } from "@/shared/messages/toastUserMessage";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import { DropdownMenuItem } from "@/shared/ui/dropdown-menu";
 import { updateChannelPin, useChannelPins } from "./channelPins";
@@ -35,7 +36,7 @@ export function PinMenuItem({
                   : "Unpinned",
             ),
           )
-          .catch((e) => toast.error(String(e)));
+          .catch((e) => toastError(e, { area: pinned ? "unpin" : "pin" }));
       }}
     >
       {pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}

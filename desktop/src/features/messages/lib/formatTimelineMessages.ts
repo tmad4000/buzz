@@ -303,9 +303,9 @@ export function formatTimelineMessages(
     if (
       !existing ||
       event.created_at > existing.createdAt ||
-      (normalizePubkey(target.pubkey) === BRIDGE_STATUS_SIGNER &&
-        event.created_at === existing.createdAt &&
-        event.id < existing.eventId)
+      // Same-second edits resolve to the lowest id, independent of arrival
+      // order (bridge status cards, and split part 1 per the bridge wire).
+      (event.created_at === existing.createdAt && event.id < existing.eventId)
     ) {
       editsByTargetId.set(targetId, {
         content: event.content,

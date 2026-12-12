@@ -4,6 +4,7 @@ import { threadParentQuote } from "@/features/messages/lib/threadParentQuote";
 import type { TimelineMessage } from "@/features/messages/types";
 import { ThreadParentQuoteChip } from "./ThreadParentQuoteChip";
 import { MessageRow } from "./MessageRow";
+import { SplitPartRows } from "./SplitPartRows";
 
 type MessageThreadRowProps = Omit<
   React.ComponentProps<typeof MessageRow>,
@@ -14,6 +15,8 @@ type MessageThreadRowProps = Omit<
   showParentQuote?: boolean;
   parentMessages?: ReadonlyMap<string, TimelineMessage>;
   onJumpToThreadMessage?: (rootId: string, messageId: string) => void;
+  /** Accepted split parts 2..N, rendered right after this row in order. */
+  splitParts?: readonly TimelineMessage[];
 };
 
 /** The canonical message-row presentation used inside channel threads. */
@@ -22,6 +25,7 @@ export function MessageThreadRow({
   showParentQuote = true,
   parentMessages,
   onJumpToThreadMessage,
+  splitParts,
   ...props
 }: MessageThreadRowProps) {
   const quote =
@@ -48,6 +52,21 @@ export function MessageThreadRow({
         {...props}
         layoutVariant="thread-reply"
         actionBarPlacement={hasPanelJump ? "inside" : props.actionBarPlacement}
+      />
+      <SplitPartRows
+        key="split-parts"
+        parts={splitParts}
+        actionBarPlacement={props.actionBarPlacement}
+        channelId={props.channelId}
+        currentPubkey={props.currentPubkey}
+        hideAgentAccessBadge={props.hideAgentAccessBadge}
+        layoutVariant="thread-reply"
+        onDelete={props.onDelete}
+        onEdit={props.onEdit}
+        onReply={props.onReply}
+        onToggleReaction={props.onToggleReaction}
+        profiles={props.profiles}
+        showDepthGuides={false}
       />
     </>
   );

@@ -251,7 +251,21 @@ test("sidebar application auth disconnects stay on the error path", async ({
   await page.goto("/");
   await setRelayConnectionState(page, "disconnected");
 
-  await expect(page.getByText(RELAY_AUTH_ERROR)).toBeVisible();
+  // The relay error is mapped to the catalogue (relay.auth) on whichever
+  // surface shows it (sidebar notice or collapsed-sidebar overlay); the raw
+  // relay text is only in Details.
+  const notice = page.locator('[data-message-code="relay.auth"]').first();
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(
+    "The community didn't accept this device's identity.",
+  );
+  await expect(notice).toContainText("Reconnect, then try again.");
+  await expect(notice).not.toContainText(RELAY_AUTH_ERROR);
+  await notice.getByTestId("user-message-details-toggle").click();
+  await expect(page.getByTestId("user-message-details")).toContainText(
+    RELAY_AUTH_ERROR,
+  );
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("sidebar-relay-unreachable")).toHaveCount(0);
 });
 

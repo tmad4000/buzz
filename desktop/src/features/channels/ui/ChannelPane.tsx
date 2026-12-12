@@ -971,7 +971,7 @@ export const ChannelPane = React.memo(function ChannelPane({
                           : activeChannel?.archivedAt
                             ? "Archived channels are read-only."
                             : activeChannel?.channelType === "forum"
-                              ? "Forum posting is not wired in this pass."
+                              ? "Forum posts start from the forum's post list."
                               : activeChannel
                                 ? activeChannel.channelType === "dm" &&
                                   directMessageIntro
