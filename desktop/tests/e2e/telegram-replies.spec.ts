@@ -207,9 +207,9 @@ test("Tapping a Timeline quote jumps to a distant original and highlights it in 
   await page.setViewportSize({ width: 1280, height: 720 });
   await setup(page, 60);
   await order(page).selectOption("timeline");
-  const latest = page.getByRole("button", {
-    name: /Jump to latest|new message/,
-  });
+  // The downward "Jump to latest" / "N new messages" control. By test id: the
+  // upward unread pill can also read "N new messages" (bead qco).
+  const latest = page.getByTestId("message-scroll-to-latest");
   const toLatest = () =>
     expect(async () => {
       if (await latest.isVisible()) await latest.click({ timeout: 1_000 });

@@ -134,15 +134,36 @@ test("thread row keeps native quote jump, accessible first line and body identit
       "a refusing owner never falls through to route navigation",
     );
     await render(message, new Map());
-    assert.equal(document.querySelector("button"), null);
+    // 12.0: the missing-parent stub is a button that jumps to its context.
+    const stub = document.querySelector('[data-testid="thread-parent-stub"]');
+    assert.equal(stub.tagName, "BUTTON");
+    assert.equal(stub.textContent, "reply to earlier message");
     assert.equal(
-      document.querySelector('[data-testid="thread-parent-stub"]').textContent,
-      "reply to earlier message",
+      stub.getAttribute("aria-label"),
+      "reply to earlier message: jump to it",
     );
     assert.equal(
       calls.length,
       1,
-      "missing-parent stub never navigates or fetches",
+      "rendering the missing-parent stub never navigates or fetches",
+    );
+    await act(() => stub.click());
+    assert.deepEqual(
+      calls[1],
+      ["channel", { messageId: "parent", threadRootId: "root", force: true }],
+      "without an owning pane the stub routes to the parent's thread",
+    );
+    calls.pop();
+    const stubJumps = [];
+    await render(message, new Map(), (...args) => stubJumps.push(args));
+    await act(() =>
+      document.querySelector('[data-testid="thread-parent-stub"]').click(),
+    );
+    assert.deepEqual(stubJumps, [["root", "parent"]]);
+    assert.equal(
+      calls.length,
+      1,
+      "an owning pane handles the stub without route navigation",
     );
     await render({ ...message, tags: [] });
     assert.equal(document.querySelector("button"), null);
@@ -260,10 +281,17 @@ test("an open thread keeps the exact guarded parent cue when the experiment is o
       "unguarded panel keeps the flag",
     );
     await render(message, { ...parent, tags: [["h", "foreign"]] });
-    assert.equal(row.dataset.actionBarPlacement, "floating");
-    assert.equal(document.querySelector("button"), null);
+    // The clickable stub gets the same uncovered action-bar placement.
+    assert.equal(row.dataset.actionBarPlacement, "inside");
+    // A foreign-channel candidate is never shown; the stub jumps only within
+    // this reply's own channel and thread.
+    const stub = document.querySelector('[data-testid="thread-parent-stub"]');
+    assert.equal(document.querySelectorAll("button").length, 1);
+    assert.equal(stub?.tagName, "BUTTON");
     assert.doesNotMatch(document.body.textContent, /Paseo|Original prompt/);
     assert.match(document.body.textContent, /reply to earlier message/);
+    await act(() => stub.click());
+    assert.deepEqual(localJumps.at(-1), ["root", "parent"]);
     await render({
       ...message,
       tags: [

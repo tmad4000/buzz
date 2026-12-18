@@ -6,6 +6,10 @@ import {
 } from "@/features/home/hooks";
 import { useCommunities } from "@/features/communities/useCommunities";
 import { discoverInboxActivity } from "@/features/home/lib/inboxStatusDiscovery";
+import { discoverInboxTextLabels } from "@/features/home/lib/inboxTextLabels";
+import { BRIDGE_STATUS_SIGNER } from "@/features/messages/lib/bridgeStatusCard";
+import { useRelaySelfQuery } from "@/features/moderation/hooks";
+import { getUsersBatch } from "@/shared/api/tauriProfiles";
 import { fetchStructuralAuxForMessages } from "@/features/messages/lib/auxBackfill";
 import { relayClient } from "@/shared/api/relayClient";
 import { useRelayConnection } from "@/shared/api/useRelayConnection";
@@ -18,6 +22,7 @@ export function useInboxStatusCards(
   enabled: boolean,
 ) {
   const { activeCommunity } = useCommunities();
+  const relaySelfPubkey = useRelaySelfQuery(enabled).data ?? null;
   const connection = useRelayConnection({ enabled, degradedAfterMs: 0 });
   const generation = relayClient.getConnectionGeneration();
   const connected =
@@ -42,6 +47,7 @@ export function useInboxStatusCards(
       generation,
       currentPubkey,
       channelIds,
+      relaySelfPubkey,
     ],
     enabled: canLoad && connected,
     refetchInterval,
@@ -49,18 +55,51 @@ export function useInboxStatusCards(
     staleTime: HOME_FEED_REFETCH_INTERVAL_MS,
     retry: false,
     queryFn: async () => {
-      const result = await discoverInboxActivity({
-        channelIds,
-        currentPubkey: currentPubkey ?? "",
-        limit: HOME_FEED_LIMIT,
-        fetchEvents: (filter) => relayClient.fetchEvents(filter),
-        fetchStructural: (cardIds) =>
-          fetchStructuralAuxForMessages("", cardIds),
-      });
+      const fetchEvents = (
+        filter: Parameters<typeof relayClient.fetchEvents>[0],
+      ) => relayClient.fetchEvents(filter);
+      const fetchStructural = (ids: string[]) =>
+        fetchStructuralAuxForMessages("", ids);
+      const [result, labels] = await Promise.all([
+        discoverInboxActivity({
+          channelIds,
+          currentPubkey: currentPubkey ?? "",
+          limit: HOME_FEED_LIMIT,
+          fetchEvents,
+          fetchStructural,
+        }),
+        discoverInboxTextLabels({
+          channelIds,
+          currentPubkey: currentPubkey ?? "",
+          limit: HOME_FEED_LIMIT,
+          bridgeSigners: [BRIDGE_STATUS_SIGNER],
+          relaySelfPubkey,
+          fetchEvents,
+          fetchStructural,
+          // Owner lookup failure fails closed: owned-agent labels don't page.
+          lookupOwners: async (pubkeys) => {
+            const { profiles } = await getUsersBatch(pubkeys).catch(() => ({
+              profiles: {} as Awaited<
+                ReturnType<typeof getUsersBatch>
+              >["profiles"],
+            }));
+            return new Map(
+              Object.entries(profiles).map(([pubkey, profile]) => [
+                pubkey.toLowerCase(),
+                profile.ownerPubkey ?? null,
+              ]),
+            );
+          },
+        }),
+      ]);
       if (relayClient.getConnectionGeneration() !== generation) {
         throw new Error("Inbox relay session changed during discovery");
       }
-      return result;
+      return {
+        ...result,
+        needsAction: labels.items,
+        labelsCapped: labels.capped,
+      };
     },
   });
   const coverage = !enabled

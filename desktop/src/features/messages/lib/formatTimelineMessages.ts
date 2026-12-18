@@ -51,6 +51,15 @@ import { formatTime } from "@/features/messages/lib/dateFormatters";
 // can exercise the exact same source the renderer uses.
 import { applyEditTagOverlay } from "@/features/messages/lib/applyEditTagOverlay.mjs";
 import { truncateNpub } from "@/shared/lib/pubkey";
+import {
+  isTextLabelEvent,
+  projectTextLabels,
+  type TextLabelTarget,
+} from "@/features/messages/lib/textLabels";
+import {
+  isThreadStatusEvent,
+  projectThreadStatuses,
+} from "@/features/messages/lib/threadStatus";
 
 const HEX_RE = /^[0-9a-f]+$/i;
 
@@ -337,6 +346,16 @@ export function formatTimelineMessages(
     if (event.kind !== KIND_REACTION || deletedEventIds.has(event.id)) {
       continue;
     }
+    // Text labels are never reaction pills or counts; trusted ones render as
+    // label chips below, untrusted ones are ignored.
+    if (isTextLabelEvent(event)) {
+      continue;
+    }
+    // Thread status events (valid, invalid or untrusted) are never reactions
+    // (thread-status CONTRACT §5); trusted ones project onto the root below.
+    if (isThreadStatusEvent(event)) {
+      continue;
+    }
 
     const targetId = getReactionTargetId(event.tags);
     if (!targetId || deletedEventIds.has(targetId)) {
@@ -480,6 +499,32 @@ export function formatTimelineMessages(
     return depth;
   }
 
+  const labelTargets = new Map<string, TextLabelTarget>();
+  for (const event of visibleEvents) {
+    getAuthorLabel(event);
+    labelTargets.set(event.id, {
+      authorPubkey: authorPubkeyByEventId.get(event.id) ?? event.pubkey,
+      channelId: event.tags.find((tag) => tag[0] === "h")?.[1] ?? null,
+    });
+  }
+  // Label clears ignore `deletedEventIds`: only a same-signer exact-id kind 5
+  // has authority over a label (M75 C2).
+  const textLabelsByEventId = projectTextLabels(events, labelTargets, {
+    bridgeSigners: [BRIDGE_STATUS_SIGNER],
+    relaySelfPubkey,
+    ownerOf: (pubkey) => profiles?.[pubkey]?.ownerPubkey,
+  });
+
+  const statusRoots = new Map<string, string>();
+  for (const [eventId, target] of labelTargets) {
+    if (target.channelId) statusRoots.set(eventId, target.channelId);
+  }
+  const threadStatusByRootId = projectThreadStatuses(events, statusRoots, {
+    members: members ? roleByPubkey : null,
+    ownerOf: (pubkey) => profiles?.[pubkey]?.ownerPubkey,
+    bridgeSigners: [BRIDGE_STATUS_SIGNER],
+  });
+
   return visibleEvents.map((event) => {
     const author = getAuthorLabel(event);
     const authorPubkey =
@@ -579,6 +624,10 @@ export function formatTimelineMessages(
           )
           .map(({ earliestCreatedAt: _drop, ...pill }) => pill);
       })(),
+      textLabels: textLabelsByEventId.get(event.id),
+      threadStatus: thread.parentId
+        ? undefined
+        : threadStatusByRootId.get(event.id),
     };
   });
 }

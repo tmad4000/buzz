@@ -6,6 +6,7 @@ import { useChannelMessageSend } from "./useChannelMessageSend";
 import { useRoutedSendReturn } from "./useRoutedSendReturn";
 import { useTimelineView } from "./TimelineViewContext";
 import { useTimelineInPlaceReply } from "./useTimelineInPlaceReply";
+import { useJumpToEarlierMessage } from "./useJumpToEarlierMessage";
 import { filterTimelineInitiator } from "@/features/timeline-initiator/model";
 import { useInitiatorKeyDown } from "@/features/timeline-initiator/useInitiatorKeyDown";
 import { ChannelTimelineProviders } from "./ChannelTimelineProviders";
@@ -669,6 +670,14 @@ export const ChannelPane = React.memo(function ChannelPane({
       currentPubkey && activeChannelId && !isHuddleTranscript ? barKey : null,
     timelineRef: messageTimelineRef,
   });
+  // Quote jumps load older pages until the original arrives (12.0).
+  const jumpToMessage = useJumpToEarlierMessage({
+    channelId: activeChannelId,
+    fetchOlder,
+    jump: inPlaceReply.jump,
+    timelineRef: messageTimelineRef,
+    loadedMessages: timelineView.messagesById,
+  });
   const timelineReplyHandler =
     activeChannel?.archivedAt || isHuddleTranscript
       ? undefined
@@ -745,7 +754,7 @@ export const ChannelPane = React.memo(function ChannelPane({
             <ChannelTimelineProviders
               key={`${activeChannel?.id}:${currentPubkey}`}
               hidden={Boolean(resultsContent)}
-              onJumpToMessage={inPlaceReply.jump}
+              onJumpToMessage={jumpToMessage}
               onRepliesRevealed={onSidebarRepliesRevealed}
               scope={`${activeChannel?.id}:${currentPubkey}`}
               currentPubkey={currentPubkey}

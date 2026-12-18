@@ -8,22 +8,22 @@ export function TimelineReplyChip({ message }: { message: TimelineMessage }) {
   if (mode !== "timeline" || !message.parentId) return null;
   const parentId = message.parentId;
   const parent = messagesById?.get(parentId);
-  const author = parent?.author ?? "Unknown author";
-  const excerpt = parent ? quoteExcerpt(parent.body) : "Message unavailable";
+  const author = parent?.author ?? "Earlier message";
+  const excerpt = parent ? quoteExcerpt(parent.body) : "Jump to it";
   return (
     <button
       type="button"
       data-testid="timeline-reply-quote"
       onClick={() => {
-        // A parent outside the loaded Timeline still has its thread to open.
-        if (parent && jumpToMessage)
-          jumpToMessage(parentId, () => openReply?.(message));
+        // The jump loads older pages until the original arrives; only a
+        // parent that is truly gone falls back to opening its thread.
+        if (jumpToMessage) jumpToMessage(parentId, () => openReply?.(message));
         else openReply?.(message);
       }}
       aria-label={
         parent
           ? `Jump to original from ${author}: ${excerpt}`
-          : "Original message is not loaded. Open its thread"
+          : "Earlier message: Jump to it (loads earlier messages)"
       }
       className="mx-4 mb-1 flex max-w-full min-w-0 items-baseline gap-1.5 self-start rounded-r-md border-l-2 border-primary/60 bg-muted/50 px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:mx-6"
     >

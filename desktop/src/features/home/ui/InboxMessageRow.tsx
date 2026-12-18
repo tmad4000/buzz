@@ -12,6 +12,7 @@ import { MessageActionBar } from "@/features/messages/ui/MessageActionBar";
 import { MessageAgentOwner } from "@/features/messages/ui/MessageAgentOwner";
 import { MessageMetaSeparator } from "@/features/messages/ui/MessageHeader";
 import { MessageReactions } from "@/features/messages/ui/MessageReactions";
+import { MessageTextLabels } from "@/features/messages/ui/MessageTextLabels";
 import { UnreadDivider } from "@/features/messages/ui/UnreadDivider";
 import { useReactionHandler } from "@/features/messages/ui/useReactionHandler";
 import { useMessageEmoji } from "@/features/messages/lib/useMessageEmoji";
@@ -299,6 +300,10 @@ export function InboxMessageRow({
               mentionPubkeysByName={message.mentionPubkeysByName}
               videoReviewCommentRootId={videoReviewCommentRootId}
               videoReviewContext={videoReviewContext}
+            />
+            <MessageTextLabels
+              labels={message.textLabels}
+              profiles={profiles}
             />
             <MessageReactions
               canToggle={canToggleReactions}

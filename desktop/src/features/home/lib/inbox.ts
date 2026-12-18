@@ -10,7 +10,10 @@ import {
   getProjectInboxReference,
   isProjectInboxItem,
 } from "@/features/home/lib/projectInbox";
-import type { TimelineReaction } from "@/features/messages/types";
+import type {
+  TimelineMessage,
+  TimelineReaction,
+} from "@/features/messages/types";
 import type {
   Channel,
   FeedItem,
@@ -85,6 +88,7 @@ export type InboxReply = {
   kind?: number;
   parentId?: string | null;
   reactions?: TimelineReaction[];
+  textLabels?: TimelineMessage["textLabels"];
   rootId?: string | null;
   /**
    * Raw event signer, not a relay-delegated display author (`authorPubkey`).

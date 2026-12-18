@@ -1,3 +1,6 @@
+import type { TimelineTextLabel } from "@/features/messages/lib/textLabels";
+import type { ThreadStatusView } from "@/features/messages/lib/threadStatus";
+
 export type TimelineReaction = {
   emoji: string;
   /** Custom (image) emoji URL from the reaction's NIP-30 `emoji` tag, if any. */
@@ -56,4 +59,8 @@ export type TimelineMessage = {
   reactions?: TimelineReaction[];
   /** Set only on an accepted `buzz-split` part rendered inside its group. */
   split?: import("./lib/splitGroups").SplitPartInfo;
+  /** Trusted text labels (latest per signer), never reaction pills. */
+  textLabels?: TimelineTextLabel[];
+  /** Projected thread status on a root (thread-status CONTRACT §3). */
+  threadStatus?: ThreadStatusView;
 };

@@ -13,6 +13,7 @@ import { getDmParticipantPreview } from "@/features/channels/lib/dmParticipantDi
 import { ChannelGlyph } from "@/features/channels/ui/ChannelGlyph";
 import { ChannelHeaderStatusBadge } from "@/features/channels/ui/ChannelHeaderStatusBadge";
 import { ChannelMembersBar } from "@/features/channels/ui/ChannelMembersBar";
+import { ThreadStatusTabs } from "@/features/channels/ui/ChannelThreadStatusView";
 import {
   DEFAULT_HOVER_PROFILE_STATUS_GEOMETRY,
   ProfileAvatarWithStatus,
@@ -144,7 +145,15 @@ export function ChannelScreenHeader({
           />
         ) : null}
         {activeChannel && activeChannel.channelType !== "forum" ? (
-          <ChannelOrderSetting />
+          <>
+            {/* In the existing actions row: a second header row would make
+                the floating header cover the top of the timeline (11.9). */}
+            <ThreadStatusTabs
+              channelId={activeChannel.id}
+              compact={actionsVariant === "compact"}
+            />
+            <ChannelOrderSetting />
+          </>
         ) : null}
         {terminalButton}
         {channelActions}

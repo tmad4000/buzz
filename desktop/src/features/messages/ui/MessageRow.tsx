@@ -20,6 +20,8 @@ import type { TimelineMessage } from "@/features/messages/types";
 import { useKnownAgentPubkeys } from "@/features/agents/useKnownAgentPubkeys";
 import { HuddleAttachment } from "@/features/huddle/components/HuddleAttachment";
 import { MessageReactions } from "@/features/messages/ui/MessageReactions";
+import { MessageTextLabels } from "@/features/messages/ui/MessageTextLabels";
+import { textLabelsEqual } from "@/features/messages/lib/textLabels";
 import { MessageAuthorWithIndicators } from "@/features/messages/ui/MessageAuthorWithIndicators";
 import { useReactionHandler } from "@/features/messages/ui/useReactionHandler";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
@@ -72,6 +74,12 @@ import { SentFromThreadLine } from "./SentFromThreadLine";
 import { WaveMessageAttachment } from "./WaveMessageAttachment";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useMessageAgentAddressPrefix } from "./MessageAgentAddressPrefix";
+import { ThreadStatusControl } from "./ThreadStatusControl";
+import {
+  ThreadStatusWritableContext,
+  useThreadStatusActions,
+} from "./useThreadStatusActions";
+import { threadStatusViewsEqual } from "@/features/messages/lib/threadStatus";
 const DiffMessage = React.lazy(() => import("./DiffMessage"));
 const DiffMessageExpanded = React.lazy(() => import("./DiffMessageExpanded"));
 export type ThreadDepthGuideAction = {
@@ -188,6 +196,16 @@ export const MessageRow = React.memo(
     const [expandedDiffId, setExpandedDiffId] = React.useState<string | null>(
       null,
     );
+    const threadStatusWritable = React.useContext(ThreadStatusWritableContext);
+    const isThreadRoot =
+      Boolean(channelId) && !message.parentId && !message.pending;
+    const threadStatusActions = useThreadStatusActions({
+      rootId: message.id,
+      channelId,
+      current: message.threadStatus,
+      viewerPubkey: currentPubkey,
+      enabled: isThreadRoot && threadStatusWritable,
+    });
     const linkPreviewsSuppressed = hasLinkPreviewSuppression(message.tags);
     const removeLinkPreviewsForEveryone =
       channelId && onEdit && !message.pending && !linkPreviewsSuppressed
@@ -746,15 +764,27 @@ export const MessageRow = React.memo(
       ? "mt-0"
       : bodyOffsetClass;
 
-    const messageBodyNode = (
+    // Thread status sits OUTSIDE data-testid="message-body": the body's text is
+    // the message itself (exact-body lookups, accepted-row reconciliation).
+    const threadStatusNode = isThreadRoot ? (
+      <ThreadStatusControl
+        actions={threadStatusActions}
+        currentPubkey={currentPubkey}
+        profiles={profiles}
+        view={message.threadStatus}
+      />
+    ) : null;
+
+    // Row chrome (label chips, reactions, thread status) renders after the
+    // message-body container, never inside it: message-body's text is the
+    // message itself (buzz-lanes-wnm; exact-body lookups, 1d4815db1).
+    const messageChromeNode = (
       <>
-        <SentFromThreadLine channelId={channelId} tags={message.tags} />
-        <ForwardedToAgentLine channelId={channelId} messageId={message.id} />
-        <MessageBodyDisclosure disclosure={bodyDisclosure}>
-          {renderBody()}
-        </MessageBodyDisclosure>
-        {resultCard ? <div className="mt-2 min-w-0">{resultCard}</div> : null}
-        {continuationMetadataNode}
+        <MessageTextLabels
+          currentPubkey={currentPubkey}
+          labels={message.textLabels}
+          profiles={profiles}
+        />
         <MessageReactions
           messageId={message.id}
           reactions={reactions}
@@ -775,6 +805,19 @@ export const MessageRow = React.memo(
             {reactionErrorMessage}
           </p>
         ) : null}
+        {threadStatusNode}
+      </>
+    );
+
+    const messageBodyNode = (
+      <>
+        <SentFromThreadLine channelId={channelId} tags={message.tags} />
+        <ForwardedToAgentLine channelId={channelId} messageId={message.id} />
+        <MessageBodyDisclosure disclosure={bodyDisclosure}>
+          {renderBody()}
+        </MessageBodyDisclosure>
+        {resultCard ? <div className="mt-2 min-w-0">{resultCard}</div> : null}
+        {continuationMetadataNode}
         {expandedDiffId === message.id ? (
           <React.Suspense
             fallback={
@@ -977,6 +1020,11 @@ export const MessageRow = React.memo(
           data-message-render-key={message.renderKey ?? message.id}
           data-testid="message-row"
           onAnimationEnd={handleEntranceAnimationEnd}
+          onKeyDown={(event) => {
+            // Portaled menus bubble through React; only keys from inside the row count.
+            if (event.currentTarget.contains(event.target as Node))
+              threadStatusActions?.handleHotkey(event);
+          }}
           ref={articleRef}
         >
           {isThreadReplyLayout ? (
@@ -987,6 +1035,7 @@ export const MessageRow = React.memo(
                 <div className={bodyContainerClass} data-testid="message-body">
                   {messageBodyNode}
                 </div>
+                {messageChromeNode}
               </div>
             </>
           ) : (
@@ -997,6 +1046,7 @@ export const MessageRow = React.memo(
                 <div className={bodyContainerClass} data-testid="message-body">
                   {messageBodyNode}
                 </div>
+                {messageChromeNode}
               </div>
             </>
           )}
@@ -1033,6 +1083,11 @@ export const MessageRow = React.memo(
     // checks made every row re-render on every streamed event in an open
     // thread (see messageRowEquality.ts).
     reactionsEqual(prev.message.reactions, next.message.reactions) &&
+    textLabelsEqual(prev.message.textLabels, next.message.textLabels) &&
+    threadStatusViewsEqual(
+      prev.message.threadStatus,
+      next.message.threadStatus,
+    ) &&
     tagsEqual(prev.message.tags, next.message.tags) &&
     prev.message.role === next.message.role &&
     prev.message.personaDisplayName === next.message.personaDisplayName &&

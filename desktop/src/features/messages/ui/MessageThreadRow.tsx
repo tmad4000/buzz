@@ -32,9 +32,9 @@ export function MessageThreadRow({
     showParentQuote && parentMessages && props.channelId
       ? threadParentQuote(props.message, parentMessages, props.channelId)
       : null;
-  // A floating rail can extend above the row and cover its parent quote.
-  const hasPanelJump =
-    inThreadPanel && onJumpToThreadMessage && quote?.parentLoaded;
+  // A floating rail can extend above the row and cover its parent quote (or
+  // the clickable "reply to earlier message" stub).
+  const hasPanelJump = inThreadPanel && onJumpToThreadMessage && quote;
 
   return (
     <>

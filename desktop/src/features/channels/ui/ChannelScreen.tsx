@@ -31,6 +31,8 @@ import {
 } from "@/features/channels/hooks";
 import { ChannelScreenEmptyState } from "@/features/channels/ui/ChannelScreenEmptyState";
 import { ChannelScreenHeader } from "@/features/channels/ui/ChannelScreenHeader";
+import { ChannelThreadStatusView } from "./ChannelThreadStatusView";
+import { useChannelThreadStatusData, useChannelThreadTab } from "./channelThreadStatus";
 import { WelcomeAgentCreateDialog } from "@/features/channels/ui/WelcomeAgentCreateDialog";
 import { ForumChannelContent } from "@/features/channels/ui/ForumChannelContent";
 import { MembersSidebar } from "@/features/channels/ui/MembersSidebar";
@@ -425,6 +427,7 @@ export function ChannelScreen({
     ],
   );
   const timelineMessages = React.useMemo(() => projectTimeline(resolvedMessages), [projectTimeline, resolvedMessages]);
+  const threadTab = useChannelThreadTab(activeChannelId); const threadStatusData = useChannelThreadStatusData({ channelId: activeChannelId, enabled: activeChannel?.channelType !== "forum", currentPubkey, events: resolvedMessages, project: projectTimeline });
   const threadPanelData = useIndependentThreadPanel({
     activeChannel,
     channelEvents: resolvedMessages,
@@ -1023,7 +1026,7 @@ export function ChannelScreen({
                       }}
                       renderPage={(result) => <ChannelPage key={JSON.stringify([resultsScope, result.sectionId])}
                         canEdit={false} channelId={result.channelId} sectionId={result.sectionId} sectionTitle={result.title} />} />
-                  ) : undefined}
+                  ) : threadTab !== "messages" ? (<ChannelThreadStatusView tab={threadTab} data={threadStatusData} currentPubkey={currentPubkey} profiles={messageProfiles} onOpen={(message) => openTimelineReply(message, true)} />) : undefined}
                   {...{ onAddFiles }}
                   onAddAgent={handleOpenAddBot}
                   onBrowseChannels={openBrowseChannels}

@@ -159,6 +159,10 @@ export function HomeView({
             feed: {
               ...feed.feed,
               activity: [...feed.feed.activity, ...attentionFeed.activity],
+              needsAction: [
+                ...feed.feed.needsAction,
+                ...attentionFeed.needsAction,
+              ],
             },
           }
         : feed,
@@ -561,7 +565,7 @@ export function HomeView({
       })
     : null;
   const needsYouCapped =
-    Boolean(attentionFeed?.cardsCapped) ||
+    Boolean(attentionFeed?.cardsCapped || attentionFeed?.labelsCapped) ||
     (feed?.feed.mentions.length ?? 0) >= HOME_FEED_LIMIT ||
     (feed?.feed.needsAction.length ?? 0) >= NATIVE_APPROVAL_LIMIT;
   const allCounts = attention
