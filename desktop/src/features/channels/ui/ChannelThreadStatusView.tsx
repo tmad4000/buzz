@@ -4,6 +4,7 @@ import { threadStatusSummary } from "@/features/messages/ui/ThreadStatusControl"
 import type { OpenThreadGroup } from "@/features/messages/lib/threadStatus";
 import type { TimelineMessage } from "@/features/messages/types";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
+import { channelChrome } from "@/shared/layout/chromeLayout";
 import { cn } from "@/shared/lib/cn";
 import { Button } from "@/shared/ui/button";
 import {
@@ -245,7 +246,10 @@ export function ChannelThreadStatusView({
   }
   return (
     <div
-      className="min-h-0 w-full flex-1 overflow-y-auto px-4 pb-4 pt-[calc(var(--channel-top-chrome-height,4.5rem)+0.5rem)]"
+      className={cn(
+        "min-h-0 w-full flex-1 overflow-y-auto px-4 pb-4",
+        channelChrome.timelineScrollerPaddingWithGap,
+      )}
       data-testid={`thread-status-view-${tab}`}
     >
       <div className="mx-auto w-full max-w-3xl">{body}</div>

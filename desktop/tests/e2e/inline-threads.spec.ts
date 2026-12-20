@@ -5,277 +5,601 @@ import { installMockBridge, TEST_IDENTITIES } from "../helpers/bridge";
 
 const shots =
   process.env.BUZZ_INLINE_SCREENSHOTS ?? "test-results/inline-threads";
-test("held durable inline publish preserves queue height, anchor and real nested Reply hit testing", async ({
-  page,
-}, info) => {
-  await installMockBridge(page);
-  await page.goto("/");
-  await page.getByTestId("channel-general").click();
-  await waitForMockChannelHeadReady(
+// Root ruling 12.0 (bead buzz-lanes-ec2 vs this test's anchor invariant):
+// (a) a reply composer that already clears the dock moves NOTHING (the
+// original exact positions); (b) one under the dock is revealed by at most
+// ONE scroll command, after which the held card, the replied-to target and
+// Send are fully between header and dock and stay put for STABLE_FRAMES rAF
+// frames; (c) either way Send's centre hit-tests to Send. Each geometry pins
+// its branch, so both run.
+const STABLE_FRAMES = 10;
+for (const geometry of ["composer under dock", "composer clears dock"] as const)
+  test(`held durable inline publish preserves queue height, anchor and real nested Reply hit testing (${geometry})`, async ({
     page,
-    "general",
-    "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
-  );
-  await page.keyboard.press("ControlOrMeta+,");
-  await page.getByTestId("settings-nav-appearance").click();
-  await page.getByTestId("thread-display-channels-collapsed").click();
-  await page.getByTestId("thread-display-replies-expanded").click();
-  await page.getByTestId("settings-back-to-app").click();
-  await page.getByTestId("channel-random").click();
-  await page.getByTestId("channel-general").click();
-  await waitForMockChannelHeadReady(
-    page,
-    "general",
-    "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
-  );
-  const root = "f1".repeat(32),
-    child = "f2".repeat(32),
-    other = "f3".repeat(32);
-  await page.evaluate(
-    ({ root, child, other, pubkey }) => {
-      const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
-      if (!emit) throw new Error("Missing mock emitter");
-      const createdAt = Math.floor(Date.now() / 1000) + 30;
-      const messages: [string, string, string?][] = [
-        [root, "Held inline root", undefined],
-        [child, "Held inline nested target", root],
-        ["f4".repeat(32), "Existing nested reply", child],
-        [other, "Independent panel root", undefined],
-        ["f5".repeat(32), "Independent panel reply", other],
-      ];
-      messages.forEach(([id, content, parentEventId], index) => {
-        emit({
-          id,
-          content,
-          parentEventId,
-          pubkey,
-          channelName: "general",
-          createdAt: createdAt + index,
+  }, info) => {
+    // "clears dock" needs room for the whole thread block (target, held card,
+    // grown composer) between header and dock: at 720 px that band is only
+    // ~384 px (lane d120-eg-is: header 163, dock 547), so lifting the thread
+    // pushed the target under the header and ec2 rightly revealed it.
+    if (geometry === "composer clears dock")
+      await page.setViewportSize({ width: 1280, height: 1000 });
+    await installMockBridge(page);
+    await page.goto("/");
+    await page.getByTestId("channel-general").click();
+    await waitForMockChannelHeadReady(
+      page,
+      "general",
+      "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
+    );
+    await page.keyboard.press("ControlOrMeta+,");
+    await page.getByTestId("settings-nav-appearance").click();
+    await page.getByTestId("thread-display-channels-collapsed").click();
+    await page.getByTestId("thread-display-replies-expanded").click();
+    await page.getByTestId("settings-back-to-app").click();
+    await page.getByTestId("channel-random").click();
+    await page.getByTestId("channel-general").click();
+    await waitForMockChannelHeadReady(
+      page,
+      "general",
+      "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
+    );
+    const root = "f1".repeat(32),
+      child = "f2".repeat(32),
+      other = "f3".repeat(32);
+    await page.evaluate(
+      ({ root, child, other, pubkey, clearsDock }) => {
+        const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
+        if (!emit) throw new Error("Missing mock emitter");
+        const createdAt = Math.floor(Date.now() / 1000) + 30;
+        const messages: [string, string, string?][] = [
+          [root, "Held inline root", undefined],
+          [child, "Held inline nested target", root],
+          ["f4".repeat(32), "Existing nested reply", child],
+          [other, "Independent panel root", undefined],
+          ["f5".repeat(32), "Independent panel reply", other],
+        ];
+        // Later roots below the thread lift the bottom-pinned inline composer
+        // well clear of the dock: the "nothing moves" branch.
+        if (clearsDock)
+          for (let n = 0; n < 2; n++)
+            messages.push([`e${n}`.repeat(32), `Filler root ${n}`, undefined]);
+        messages.forEach(([id, content, parentEventId], index) => {
+          emit({
+            id,
+            content,
+            parentEventId,
+            pubkey,
+            channelName: "general",
+            createdAt: createdAt + index,
+          });
         });
-      });
-    },
-    { root, child, other, pubkey: TEST_IDENTITIES.bob.pubkey },
-  );
-  const inline = page.locator(
-    `[data-testid="inline-thread"][data-thread-head-id="${root}"]`,
-  );
-  await page
-    .locator(
-      `[data-testid="message-thread-summary"][data-thread-head-id="${root}"]`,
-    )
-    .click();
-  await expect(inline).toContainText("Existing nested reply");
-  await page
-    .locator(
-      `[data-testid="open-thread-side-panel"][data-thread-head-id="${other}"]`,
-    )
-    .click();
-  const editor = inline.getByTestId("message-input");
-  await editor.fill("Held pending inline reply");
-  await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true));
-  try {
-    await inline.getByTestId("send-message").click();
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.__BUZZ_E2E_HELD_OUTBOX_PUBLISHES__?.()),
+      },
+      {
+        root,
+        child,
+        other,
+        pubkey: TEST_IDENTITIES.bob.pubkey,
+        clearsDock: geometry === "composer clears dock",
+      },
+    );
+    const inline = page.locator(
+      `[data-testid="inline-thread"][data-thread-head-id="${root}"]`,
+    );
+    await page
+      .locator(
+        `[data-testid="message-thread-summary"][data-thread-head-id="${root}"]`,
       )
-      .toBe(1);
-    await expect(editor).toBeEmpty();
-    const queued = inline
-      .getByRole("article", { name: "Queued message" })
-      .filter({
-        has: page.getByText("Held pending inline reply", { exact: true }),
-      });
-    await expect(queued).toHaveCount(1);
-    await expect(queued).toBeVisible();
-    const queueId = await queued.getAttribute("data-outbox-id");
-    if (!queueId) throw new Error("Missing durable queue identity");
-    const cardBefore = await queued.boundingBox();
-    if (!cardBefore) throw new Error("Missing visible pending card box");
-    const statusBefore = await queued.getByRole("status").innerText();
-    const progressBefore = await queued
-      .getByRole("progressbar")
-      .evaluateAll((elements) =>
-        elements.map((element) => element.getAttribute("aria-valuenow")),
-      );
-    const target = inline.locator(`[data-message-id="${child}"]`);
-    const composer = inline.getByTestId("message-composer");
-    await expect(composer).toHaveJSProperty("tagName", "FORM");
-    const composerFooter = composer.locator("xpath=ancestor::footer[1]");
-    await expect(composerFooter).toHaveCount(1);
-    await expect(composer).toHaveAttribute("data-compact", "true");
-    const nestedToggle = inline.locator(
-      `[data-testid="inline-branch-toggle"][data-thread-head-id="${child}"]`,
-    );
-    await expect(nestedToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      inline.getByText("Existing nested reply", { exact: true }),
-    ).toBeVisible();
-    const rowIdsBefore = await inline
-      .locator('[data-testid="message-row"][data-message-id]')
-      .evaluateAll((rows) =>
-        rows.map((row) => row.getAttribute("data-message-id")),
-      );
-    await target.hover();
-    const before = await target.boundingBox();
-    if (!before) throw new Error("Missing visible nested Reply target");
-    const beforeInline = await inline.boundingBox();
-    if (!beforeInline) throw new Error("Missing inline layout box");
-    const height = beforeInline.height;
-    const composerBefore = await composer.boundingBox();
-    const footerBefore = await composerFooter.boundingBox();
-    if (!composerBefore || !footerBefore)
-      throw new Error("Missing compact composer form or owning footer box");
-    const timeline = page.getByTestId("message-timeline");
-    const estimates = Number(
-      await timeline.getAttribute("data-virtua-estimate-call-count"),
-    );
-    const scroll = await timeline.evaluate((element) => element.scrollTop);
-    // A real pointer click must succeed while delivery and the queue row are held.
-    await inline.getByTestId(`reply-message-${child}`).click({ timeout: 5000 });
-    await expect(composer).toHaveAttribute("data-compact", "false");
-    await expect(inline.getByTestId("reply-target")).toContainText(
-      "Held inline nested target",
-    );
-    await expect(nestedToggle).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      inline.getByText("Existing nested reply", { exact: true }),
-    ).toBeVisible();
-    await expect(queued).toBeVisible();
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.__BUZZ_E2E_HELD_OUTBOX_PUBLISHES__?.()),
+      .click();
+    await expect(inline).toContainText("Existing nested reply");
+    await page
+      .locator(
+        `[data-testid="open-thread-side-panel"][data-thread-head-id="${other}"]`,
       )
-      .toBe(1);
-    const samples = await target.evaluate(async (element, queueId) => {
-      const scroller = element.closest('[data-testid="message-timeline"]');
-      if (!(scroller instanceof HTMLElement))
-        throw new Error("Missing timeline owner");
-      const rows = [];
-      for (let frame = 0; frame < 12; frame++) {
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve()),
+      .click();
+    const editor = inline.getByTestId("message-input");
+    await editor.fill("Held pending inline reply");
+    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true));
+    try {
+      await inline.getByTestId("send-message").click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.__BUZZ_E2E_HELD_OUTBOX_PUBLISHES__?.()),
+        )
+        .toBe(1);
+      await expect(editor).toBeEmpty();
+      const queued = inline
+        .getByRole("article", { name: "Queued message" })
+        .filter({
+          has: page.getByText("Held pending inline reply", { exact: true }),
+        });
+      await expect(queued).toHaveCount(1);
+      await expect(queued).toBeVisible();
+      const queueId = await queued.getAttribute("data-outbox-id");
+      if (!queueId) throw new Error("Missing durable queue identity");
+      // Park BEFORE any position is captured: the held card, target, composer
+      // and scroll baselines must all describe the parked geometry (lane
+      // d120-geom17: parking after cardBefore made it stale by the parking
+      // distance, 32-176 px).
+      if (geometry === "composer under dock") {
+        // Deterministic branch (b): park the compact composer's bottom just
+        // above the dock, so Reply's growth (banner and expanded toolbar)
+        // must overlap it. Lane d120-n2-is: left where earlier steps put it,
+        // it sat 118 px clear (composer 391-429, dock 547), the grown composer
+        // still fit, and nothing needed revealing. A reader's wheel scroll,
+        // which g1d honours.
+        const timelineBox = await page
+          .getByTestId("message-timeline")
+          .boundingBox();
+        if (!timelineBox) throw new Error("Missing timeline box");
+        await page.mouse.move(
+          timelineBox.x + timelineBox.width / 2,
+          timelineBox.y + timelineBox.height / 2,
         );
-        const card = document.querySelector(`[data-outbox-id="${queueId}"]`);
-        if (!(card instanceof HTMLElement))
-          throw new Error("Held pending card disappeared");
-        rows.push({
-          cardHeight: card.getBoundingClientRect().height,
-          cardTop: card.getBoundingClientRect().top,
-          status: card.querySelector('[role="status"]')?.textContent?.trim(),
-          progress: [...card.querySelectorAll('[role="progressbar"]')].map(
-            (progress) => progress.getAttribute("aria-valuenow"),
-          ),
-          top: element.getBoundingClientRect().top,
-          scrollTop: scroller.scrollTop,
-          estimateCalls: Number(scroller.dataset.virtuaEstimateCallCount),
-        });
+        const dockGap = () =>
+          page.evaluate((root) => {
+            const form = document.querySelector(
+              `[data-testid="inline-thread"][data-thread-head-id="${root}"] [data-testid="message-composer"]`,
+            );
+            const overlay = document.querySelector(
+              '[data-testid="channel-composer-overlay"]',
+            );
+            if (!form || !overlay) return Number.NaN;
+            return (
+              overlay.getBoundingClientRect().top -
+              form.getBoundingClientRect().bottom
+            );
+          }, root);
+        await expect
+          .poll(
+            async () => {
+              const gap = await dockGap();
+              // Wheel up moves the content (and the composer) down.
+              if (gap > 24) await page.mouse.wheel(0, -Math.min(gap - 12, 120));
+              else if (gap < 4) await page.mouse.wheel(0, 12 - gap);
+              await page.waitForTimeout(120);
+              const settled = await dockGap();
+              return settled >= 4 && settled <= 24;
+            },
+            { timeout: 10_000 },
+          )
+          .toBe(true);
       }
-      return rows;
-    }, queueId);
-    const afterInline = await inline.boundingBox();
-    const composerAfter = await composer.boundingBox();
-    const footerAfter = await composerFooter.boundingBox();
-    if (!afterInline || !composerAfter || !footerAfter)
-      throw new Error(
-        "Inline, composer form or owning footer disappeared during click",
+      const cardBefore = await queued.boundingBox();
+      if (!cardBefore) throw new Error("Missing visible pending card box");
+      const statusBefore = await queued.getByRole("status").innerText();
+      const progressBefore = await queued
+        .getByRole("progressbar")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("aria-valuenow")),
+        );
+      const target = inline.locator(`[data-message-id="${child}"]`);
+      const composer = inline.getByTestId("message-composer");
+      await expect(composer).toHaveJSProperty("tagName", "FORM");
+      const composerFooter = composer.locator("xpath=ancestor::footer[1]");
+      await expect(composerFooter).toHaveCount(1);
+      await expect(composer).toHaveAttribute("data-compact", "true");
+      const nestedToggle = inline.locator(
+        `[data-testid="inline-branch-toggle"][data-thread-head-id="${child}"]`,
       );
-    const inlineDelta = afterInline.height - height;
-    const composerDelta = composerAfter.height - composerBefore.height;
-    const footerDelta = footerAfter.height - footerBefore.height;
-    const rowIdsAfter = await inline
-      .locator('[data-testid="message-row"][data-message-id]')
-      .evaluateAll((rows) =>
-        rows.map((row) => row.getAttribute("data-message-id")),
+      await expect(nestedToggle).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        inline.getByText("Existing nested reply", { exact: true }),
+      ).toBeVisible();
+      const rowIdsBefore = await inline
+        .locator('[data-testid="message-row"][data-message-id]')
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute("data-message-id")),
+        );
+      await target.hover();
+      const before = await target.boundingBox();
+      if (!before) throw new Error("Missing visible nested Reply target");
+      const beforeInline = await inline.boundingBox();
+      if (!beforeInline) throw new Error("Missing inline layout box");
+      const height = beforeInline.height;
+      const composerBefore = await composer.boundingBox();
+      const footerBefore = await composerFooter.boundingBox();
+      if (!composerBefore || !footerBefore)
+        throw new Error("Missing compact composer form or owning footer box");
+      const timeline = page.getByTestId("message-timeline");
+      const estimates = Number(
+        await timeline.getAttribute("data-virtua-estimate-call-count"),
       );
-    await info.attach("held-inline-layout-samples", {
-      body: JSON.stringify({
-        before,
-        height,
-        estimates,
-        scroll,
-        queueId,
-        cardBefore,
-        statusBefore,
-        progressBefore,
-        composerBefore,
-        composerAfter,
-        footerBefore,
-        footerAfter,
-        inlineDelta,
-        composerDelta,
-        footerDelta,
-        rowIdsBefore,
-        rowIdsAfter,
-        samples,
-      }),
-      contentType: "application/json",
-    });
-    expect(
-      Math.max(...samples.map((row) => row.top)) -
-        Math.min(...samples.map((row) => row.top)),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.max(...samples.map((row) => row.scrollTop)) -
-        Math.min(...samples.map((row) => row.scrollTop)),
-    ).toBeLessThanOrEqual(1);
-    expect(samples.at(-1)?.estimateCalls).toBe(samples[0].estimateCalls);
-    for (const sample of samples) {
+      const scroll = await timeline.evaluate((element) => element.scrollTop);
+      // From the Reply click on: every timeline scroll position (trace) and
+      // every scroll COMMAND that moves the timeline (writes): scrollTop
+      // writes that change it, and scrollIntoView/scrollTo/scrollBy on the
+      // timeline or anything inside it. "At most one reveal" counts writes.
+      await timeline.evaluate((element) => {
+        const trace = [element.scrollTop];
+        const writes: string[] = [];
+        const record = window as unknown as {
+          __REPLY_SCROLL_TRACE__: number[];
+          __REPLY_SCROLL_WRITES__: string[];
+          __REPLY_SCROLL_RESTORE__: () => void;
+        };
+        record.__REPLY_SCROLL_TRACE__ = trace;
+        record.__REPLY_SCROLL_WRITES__ = writes;
+        const onScroll = () => trace.push(element.scrollTop);
+        element.addEventListener("scroll", onScroll, { passive: true });
+        // Undo every patch below (review nit): the recorder must not outlive
+        // its measurement window.
+        const originals = (
+          ["scrollIntoView", "scrollTo", "scrollBy"] as const
+        ).map((name) => [name, Element.prototype[name]] as const);
+        record.__REPLY_SCROLL_RESTORE__ = () => {
+          element.removeEventListener("scroll", onScroll);
+          // The own scrollTop accessor shadows the prototype's; dropping it
+          // restores the native setter.
+          delete (element as unknown as { scrollTop?: number }).scrollTop;
+          for (const [name, original] of originals)
+            Object.defineProperty(Element.prototype, name, {
+              configurable: true,
+              writable: true,
+              value: original,
+            });
+          record.__REPLY_SCROLL_RESTORE__ = () => {};
+        };
+        const scrollTop = Object.getOwnPropertyDescriptor(
+          Element.prototype,
+          "scrollTop",
+        );
+        if (scrollTop?.set && scrollTop.get) {
+          const { get, set } = scrollTop;
+          Object.defineProperty(element, "scrollTop", {
+            configurable: true,
+            get() {
+              return get.call(this);
+            },
+            set(value: number) {
+              const before = get.call(this);
+              set.call(this, value);
+              if (Math.abs(get.call(this) - before) > 0.5)
+                writes.push(
+                  `scrollTop ${Math.round(before)}->${Math.round(value)}`,
+                );
+            },
+          });
+        }
+        for (const name of [
+          "scrollIntoView",
+          "scrollTo",
+          "scrollBy",
+        ] as const) {
+          const original = Element.prototype[name] as (
+            ...args: unknown[]
+          ) => void;
+          Object.defineProperty(Element.prototype, name, {
+            configurable: true,
+            writable: true,
+            value(this: Element, ...args: unknown[]) {
+              if (element === this || element.contains(this))
+                writes.push(
+                  `${name} ${this.getAttribute("data-testid") ?? this.tagName}`,
+                );
+              return original.apply(this, args);
+            },
+          });
+        }
+      });
+      const chromeBefore = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(
+          '[data-testid="message-timeline"]',
+        );
+        const overlay = document.querySelector(
+          '[data-testid="channel-composer-overlay"]',
+        );
+        return {
+          header: scroller
+            ? Math.round(
+                scroller.getBoundingClientRect().top +
+                  Number.parseFloat(getComputedStyle(scroller).paddingTop),
+              )
+            : null,
+          dock: overlay
+            ? Math.round(overlay.getBoundingClientRect().top)
+            : null,
+        };
+      });
+      const replyClickedAt = Date.now();
+      // A real pointer click must succeed while delivery and the queue row are held.
+      await inline
+        .getByTestId(`reply-message-${child}`)
+        .click({ timeout: 5000 });
+      await expect(composer).toHaveAttribute("data-compact", "false");
+      await expect(inline.getByTestId("reply-target")).toContainText(
+        "Held inline nested target",
+      );
+      await expect(nestedToggle).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        inline.getByText("Existing nested reply", { exact: true }),
+      ).toBeVisible();
+      await expect(queued).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.__BUZZ_E2E_HELD_OUTBOX_PUBLISHES__?.()),
+        )
+        .toBe(1);
+      // Let a reveal finish, including ec2's settle check (700 ms), before
+      // sampling: at least 1 s after the click and steady for 250 ms.
+      await expect
+        .poll(
+          () =>
+            timeline.evaluate(async (element, waited) => {
+              const first = element.scrollTop;
+              await new Promise((resolve) => setTimeout(resolve, 250));
+              return waited >= 1000 && Math.abs(element.scrollTop - first) <= 1;
+            }, Date.now() - replyClickedAt),
+          { timeout: 4000 },
+        )
+        .toBe(true);
+      const samples = await target.evaluate(
+        async (element, { queueId, frames }) => {
+          const scroller = element.closest('[data-testid="message-timeline"]');
+          if (!(scroller instanceof HTMLElement))
+            throw new Error("Missing timeline owner");
+          const rows = [];
+          for (let frame = 0; frame < frames; frame++) {
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve()),
+            );
+            const card = document.querySelector(
+              `[data-outbox-id="${queueId}"]`,
+            );
+            if (!(card instanceof HTMLElement))
+              throw new Error("Held pending card disappeared");
+            rows.push({
+              cardHeight: card.getBoundingClientRect().height,
+              cardTop: card.getBoundingClientRect().top,
+              status: card
+                .querySelector('[role="status"]')
+                ?.textContent?.trim(),
+              progress: [...card.querySelectorAll('[role="progressbar"]')].map(
+                (progress) => progress.getAttribute("aria-valuenow"),
+              ),
+              top: element.getBoundingClientRect().top,
+              scrollTop: scroller.scrollTop,
+              estimateCalls: Number(scroller.dataset.virtuaEstimateCallCount),
+            });
+          }
+          return rows;
+        },
+        { queueId, frames: STABLE_FRAMES },
+      );
+      const afterInline = await inline.boundingBox();
+      const composerAfter = await composer.boundingBox();
+      const footerAfter = await composerFooter.boundingBox();
+      if (!afterInline || !composerAfter || !footerAfter)
+        throw new Error(
+          "Inline, composer form or owning footer disappeared during click",
+        );
+      const inlineDelta = afterInline.height - height;
+      const composerDelta = composerAfter.height - composerBefore.height;
+      const footerDelta = footerAfter.height - footerBefore.height;
+      const rowIdsAfter = await inline
+        .locator('[data-testid="message-row"][data-message-id]')
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute("data-message-id")),
+        );
+      await info.attach("held-inline-layout-samples", {
+        body: JSON.stringify({
+          before,
+          height,
+          estimates,
+          scroll,
+          queueId,
+          cardBefore,
+          statusBefore,
+          progressBefore,
+          composerBefore,
+          composerAfter,
+          footerBefore,
+          footerAfter,
+          inlineDelta,
+          composerDelta,
+          footerDelta,
+          rowIdsBefore,
+          rowIdsAfter,
+          samples,
+        }),
+        contentType: "application/json",
+      });
+      // Both branches: after the Reply (and any reveal) nothing moves for
+      // STABLE_FRAMES frames.
+      expect(samples).toHaveLength(STABLE_FRAMES);
       expect(
-        Math.abs(sample.cardHeight - cardBefore.height),
+        Math.max(...samples.map((row) => row.top)) -
+          Math.min(...samples.map((row) => row.top)),
       ).toBeLessThanOrEqual(1);
-      expect(Math.abs(sample.cardTop - cardBefore.y)).toBeLessThanOrEqual(1);
-      expect(sample.status).toBe(statusBefore.trim());
-      expect(sample.progress).toEqual(progressBefore);
-    }
-    // The banner is a sibling before the form, inside this same owning footer.
-    // Only that footer may grow; the existing nested branch stays unchanged.
-    expect(rowIdsAfter).toEqual(rowIdsBefore);
-    expect(composerDelta).toBeGreaterThan(0);
-    expect(footerDelta).toBeGreaterThan(0);
-    expect(Math.abs(inlineDelta - footerDelta)).toBeLessThanOrEqual(2);
-    expect(
-      Math.abs(samples[samples.length - 1].top - before.y),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(samples[samples.length - 1].scrollTop - scroll),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      await page.evaluate(() =>
-        window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false),
-      ),
-    ).toBe(1);
-    const pendingBody = inline
-      .getByTestId("message-body")
-      .filter({ hasText: /^Held pending inline reply$/ });
-    await expect(pendingBody).toBeVisible();
-    await expect(queued).toHaveCount(0);
-    await editor.fill("Nested send after held publish");
-    await inline.getByTestId("send-message").click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])
-            .filter((call) => call.command === "publish_queued_message")
-            .map(
-              (call) =>
-                (call.payload as { event: { tags: string[][] } }).event.tags,
-            ),
-        ),
-      )
-      .toContainEqual(
-        expect.arrayContaining([
-          ["e", root, "", "root"],
-          ["e", child, "", "reply"],
-        ]),
+      expect(
+        Math.max(...samples.map((row) => row.scrollTop)) -
+          Math.min(...samples.map((row) => row.scrollTop)),
+      ).toBeLessThanOrEqual(1);
+      expect(samples.at(-1)?.estimateCalls).toBe(samples[0].estimateCalls);
+      // Which branch ran: each geometry pins it, so both are exercised.
+      const revealDelta = samples[samples.length - 1].scrollTop - scroll;
+      const revealed = Math.abs(revealDelta) > 1;
+      const { trace, writes } = await page.evaluate(() => {
+        (
+          window as unknown as { __REPLY_SCROLL_RESTORE__?: () => void }
+        ).__REPLY_SCROLL_RESTORE__?.();
+        const record = window as unknown as {
+          __REPLY_SCROLL_TRACE__: number[];
+          __REPLY_SCROLL_WRITES__: string[];
+        };
+        return {
+          trace: record.__REPLY_SCROLL_TRACE__,
+          writes: record.__REPLY_SCROLL_WRITES__,
+        };
+      });
+      expect(
+        revealed,
+        `${geometry} takes the ${revealed ? "reveal" : "still"} branch: ${JSON.stringify(
+          {
+            revealDelta,
+            writes,
+            before: {
+              ...chromeBefore,
+              composer: composerBefore,
+              target: before,
+              card: cardBefore,
+            },
+          },
+        )}`,
+      ).toBe(geometry === "composer under dock");
+      const steps = trace
+        .slice(1)
+        .map((value, index) => value - trace[index])
+        .filter((step) => Math.abs(step) > 0.5);
+      if (!revealed) {
+        // (a) The composer already cleared the dock: no scroll at all.
+        expect(writes).toEqual([]);
+        expect(steps).toEqual([]);
+      } else {
+        // (b) At most ONE reveal: one scroll command moved the timeline, and
+        // every scroll step it produced (a smooth reveal fires many) goes one
+        // way, never back and forth.
+        expect(writes.length, `scroll writes ${JSON.stringify(writes)}`).toBe(
+          1,
+        );
+        expect(
+          steps.every((step) => Math.sign(step) === Math.sign(revealDelta)),
+          `one-way reveal, steps ${JSON.stringify(steps)}`,
+        ).toBe(true);
+      }
+      for (const sample of samples) {
+        expect(
+          Math.abs(sample.cardHeight - cardBefore.height),
+        ).toBeLessThanOrEqual(1);
+        if (!revealed)
+          // (a) the original invariant: the held card does not move.
+          expect(Math.abs(sample.cardTop - cardBefore.y)).toBeLessThanOrEqual(
+            1,
+          );
+        // (b) it moved only by the reveal's scroll: no relayout.
+        else
+          expect(
+            Math.abs(sample.cardTop - (cardBefore.y - revealDelta)),
+          ).toBeLessThanOrEqual(1);
+        expect(sample.status).toBe(statusBefore.trim());
+        expect(sample.progress).toEqual(progressBefore);
+      }
+      // The banner is a sibling before the form, inside this same owning footer.
+      // Only that footer may grow; the existing nested branch stays unchanged.
+      expect(rowIdsAfter).toEqual(rowIdsBefore);
+      expect(composerDelta).toBeGreaterThan(0);
+      expect(footerDelta).toBeGreaterThan(0);
+      expect(Math.abs(inlineDelta - footerDelta)).toBeLessThanOrEqual(2);
+      if (!revealed) {
+        // (a) the original invariant: target and scroll exactly where they were.
+        expect(
+          Math.abs(samples[samples.length - 1].top - before.y),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(samples[samples.length - 1].scrollTop - scroll),
+        ).toBeLessThanOrEqual(1);
+      } else {
+        // (b) the target moved only by the reveal's scroll.
+        expect(
+          Math.abs(samples[samples.length - 1].top - (before.y - revealDelta)),
+        ).toBeLessThanOrEqual(1);
+      }
+      // (a) and (b): the held card and the replied-to target are fully visible
+      // between the header and the dock, and (c) Send's centre hit-tests to
+      // Send itself.
+      const placement = await page.evaluate(
+        ({ queueId, child, root }) => {
+          const scroller = document.querySelector<HTMLElement>(
+            '[data-testid="message-timeline"]',
+          );
+          const overlay = document.querySelector<HTMLElement>(
+            '[data-testid="channel-composer-overlay"]',
+          );
+          const thread = document.querySelector(
+            `[data-testid="inline-thread"][data-thread-head-id="${root}"]`,
+          );
+          const card = document.querySelector(`[data-outbox-id="${queueId}"]`);
+          const row = thread?.querySelector(`[data-message-id="${child}"]`);
+          const send = thread?.querySelector('[data-testid="send-message"]');
+          if (!scroller || !overlay || !card || !row || !send) return "missing";
+          const header =
+            scroller.getBoundingClientRect().top +
+            Number.parseFloat(getComputedStyle(scroller).paddingTop);
+          const dock = overlay.getBoundingClientRect().top;
+          const problems = [];
+          for (const [name, element] of [
+            ["card", card],
+            ["target", row],
+            ["send", send],
+          ] as const) {
+            const rect = element.getBoundingClientRect();
+            if (rect.top < header - 0.5 || rect.bottom > dock + 0.5)
+              problems.push(
+                `${name} ${Math.round(rect.top)}-${Math.round(rect.bottom)}`,
+              );
+          }
+          const rect = send.getBoundingClientRect();
+          // An empty composer's Send is disabled and pointer-events: none, so
+          // a hit test would fall through to its wrapper. Lift that for the
+          // probe only: what it then hits is whatever really covers Send.
+          const pointerEvents = (send as HTMLElement).style.pointerEvents;
+          (send as HTMLElement).style.pointerEvents = "auto";
+          const hit = document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          );
+          (send as HTMLElement).style.pointerEvents = pointerEvents;
+          if (!hit || !send.contains(hit))
+            problems.push(
+              `send ${Math.round(rect.top)}-${Math.round(rect.bottom)} hits ${hit?.getAttribute("data-testid") ?? hit?.tagName}`,
+            );
+          return problems.length
+            ? `${problems.join(", ")} (header=${Math.round(header)} dock=${Math.round(dock)})`
+            : "visible";
+        },
+        { queueId, child, root },
       );
-    await expect(page.getByTestId("message-thread-panel")).toContainText(
-      "Independent panel root",
-    );
-  } finally {
-    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false));
-  }
-});
+      expect(placement).toBe("visible");
+      expect(
+        await page.evaluate(() =>
+          window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false),
+        ),
+      ).toBe(1);
+      const pendingBody = inline
+        .getByTestId("message-body")
+        .filter({ hasText: /^Held pending inline reply$/ });
+      await expect(pendingBody).toBeVisible();
+      await expect(queued).toHaveCount(0);
+      await editor.fill("Nested send after held publish");
+      await inline.getByTestId("send-message").click();
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])
+              .filter((call) => call.command === "publish_queued_message")
+              .map(
+                (call) =>
+                  (call.payload as { event: { tags: string[][] } }).event.tags,
+              ),
+          ),
+        )
+        .toContainEqual(
+          expect.arrayContaining([
+            ["e", root, "", "root"],
+            ["e", child, "", "reply"],
+          ]),
+        );
+      await expect(page.getByTestId("message-thread-panel")).toContainText(
+        "Independent panel root",
+      );
+    } finally {
+      await page.evaluate(() => {
+        (
+          window as unknown as { __REPLY_SCROLL_RESTORE__?: () => void }
+        ).__REPLY_SCROLL_RESTORE__?.();
+        return window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false);
+      });
+    }
+  });
 
 test("incoming replies above and below a scrolled reader preserve anchor, focused draft and exact caret", async ({
   page,
@@ -1167,13 +1491,23 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         this: Element,
         options?: boolean | ScrollIntoViewOptions,
       ) {
+        // Root's 12.0 ruling: the reveal scrolls the whole composer form
+        // (Send included), no longer the editor alone. Record on the editor
+        // either way, since that is what this test inspects.
+        const testid = this.getAttribute("data-testid");
+        const editor =
+          testid === "message-input"
+            ? this
+            : testid === "message-composer"
+              ? this.querySelector('[data-testid="message-input"]')
+              : null;
         if (
-          this.getAttribute("data-testid") === "message-input" &&
+          editor &&
           options &&
           typeof options === "object" &&
           options.behavior
         ) {
-          this.setAttribute("data-reply-scroll-behavior", options.behavior);
+          editor.setAttribute("data-reply-scroll-behavior", options.behavior);
         }
         scroll.call(this, options);
       };
@@ -1238,6 +1572,26 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await expect(editor).not.toBeInViewport();
     await expect(editor).not.toBeFocused();
 
+    // The Reply is a hover-only control: Playwright's click hit-tests before it
+    // moves the pointer and never re-hovers between retries. With motion on,
+    // rows can still move after the first hover (entrance animation, the
+    // inline thread expanding), leaving the pointer off the target row (lane
+    // d121 u2-1434 / u2-diag1434: no-preference only; the timeline was quiet
+    // while Playwright cycled its alignment retries). Wait until the row has
+    // stopped moving, then hover it again right before the click.
+    await expect
+      .poll(() =>
+        target.evaluate(async (row) => {
+          const top = row.getBoundingClientRect().top;
+          for (let frame = 0; frame < 2; frame++)
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve()),
+            );
+          return Math.abs(row.getBoundingClientRect().top - top) <= 0.5;
+        }),
+      )
+      .toBe(true);
+    await target.hover();
     await inline.getByTestId(`reply-message-${child}`).click();
     await expect(inline.getByTestId("reply-target")).toContainText(
       "Early reply target",
@@ -1264,5 +1618,299 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       .getByTestId("message-input");
     await expect(panelEditor).toBeInViewport({ ratio: 0.9 });
     await expect(panelEditor).toBeFocused();
+  });
+}
+
+// Bead buzz-lanes-g1d: while the reader holds a tall row (hover or a focused
+// inline draft), a programmatic scrollIntoView must land its target between
+// the floating channel header and the composer, and keep it there.
+for (const holder of ["hovered row", "focused draft"] as const) {
+  test(`scrollIntoView reveals a tall row's control while the reader holds it (${holder})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installMockBridge(page);
+    await page.goto("/");
+    await page.getByTestId("channel-general").click();
+    await waitForMockChannelHeadReady(
+      page,
+      "general",
+      "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
+    );
+
+    const root = "b1".repeat(32);
+    await page.evaluate((root) => {
+      const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
+      if (!emit) throw new Error("Missing mock emitter");
+      const createdAt = Math.floor(Date.now() / 1000);
+      emit({
+        id: root,
+        channelName: "general",
+        createdAt,
+        content: "Scroll ownership thread",
+      });
+      for (let i = 0; i < 7; i++) {
+        emit({
+          channelName: "general",
+          parentEventId: root,
+          createdAt: createdAt + 1 + i,
+          content: Array.from(
+            { length: 6 },
+            (_, j) => `Owned reply ${i}, paragraph ${j}`,
+          ).join("\n\n"),
+        });
+      }
+    }, root);
+
+    const summary = page.locator(
+      `[data-testid="message-thread-summary"][data-thread-head-id="${root}"]`,
+    );
+    await expect(summary).toBeVisible();
+    if ((await summary.getAttribute("aria-expanded")) !== "true") {
+      await summary.click();
+    }
+    const inline = page.locator(
+      `[data-testid="inline-thread"][data-thread-head-id="${root}"]`,
+    );
+    const rootRow = page.locator(`[data-message-id="${root}"]`).first();
+    const rootReply = rootRow.getByTestId(`reply-message-${root}`);
+    await expect(inline).toBeVisible();
+
+    // Hold the row the way a reader does, with the root's Reply off-screen
+    // above the header.
+    const timeline = page.getByTestId("message-timeline");
+    const box = await timeline.boundingBox();
+    if (!box) throw new Error("Missing timeline");
+    if (holder === "focused draft") {
+      await inline.getByTestId("message-input").click();
+      await expect(inline.getByTestId("message-input")).toBeFocused();
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect
+      .poll(async () => {
+        const reply = await rootReply.boundingBox();
+        if (reply && reply.y + reply.height > box.y) {
+          await page.mouse.wheel(0, 240);
+        }
+        return reply ? reply.y + reply.height <= box.y : false;
+      })
+      .toBe(true);
+    // Bead buzz-lanes-2q6 (12.1): both holders reveal FROM THE LIVE BOTTOM,
+    // where the header scroll padding is off and the post-reveal header
+    // correction must clear the header. Drive there deterministically (the
+    // root's Reply stays above the view: the thread is far taller than it).
+    const distFromBottom = () =>
+      page
+        .getByTestId("message-timeline")
+        .evaluate(
+          (element) =>
+            element.scrollHeight - element.clientHeight - element.scrollTop,
+        );
+    await expect
+      .poll(async () => {
+        if ((await distFromBottom()) > 32) await page.mouse.wheel(0, 2000);
+        return distFromBottom();
+      })
+      .toBeLessThanOrEqual(32);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 4);
+
+    // Diagnostic context for a failure (12.0 lane d120-eg-is: hovered 4/4
+    // landed at the scroller top): the scroll padding in force at the reveal.
+    const atReveal = await rootReply.evaluate((button) => {
+      const scroller = button.closest<HTMLElement>(
+        '[data-testid="message-timeline"]',
+      );
+      const state = (when: string) =>
+        scroller
+          ? `${when}: st=${Math.round(scroller.scrollTop)} dist=${Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop)} pad='${scroller.style.scrollPaddingTop}' computed=${getComputedStyle(scroller).scrollPaddingTop}`
+          : "no scroller";
+      // Read in the same task as the reveal: no gap for a snap-back.
+      const dist = scroller
+        ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
+        : Number.NaN;
+      const before = state("before");
+      button.scrollIntoView({ block: "nearest" });
+      return { text: `${before}; ${state("after")}`, dist };
+    });
+    // Review REVIEW-121-STACK-SONNET: 'from the live bottom' is proven, not
+    // assumed.
+    expect(
+      atReveal.dist,
+      `the reveal starts at the live bottom; ${atReveal.text}`,
+    ).toBeLessThanOrEqual(32);
+    await page.waitForTimeout(500);
+
+    const placement = await rootReply.evaluate((button) => {
+      const scroller = button.closest<HTMLElement>(
+        '[data-testid="message-timeline"]',
+      );
+      const overlay = document.querySelector<HTMLElement>(
+        '[data-testid="channel-composer-overlay"]',
+      );
+      if (!scroller || !overlay) return "missing";
+      const rect = button.getBoundingClientRect();
+      const headerBottom =
+        scroller.getBoundingClientRect().top +
+        Number.parseFloat(getComputedStyle(scroller).paddingTop);
+      const composerTop = overlay.getBoundingClientRect().top;
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      // The hover-only action bar ignores the pointer, so the hit lands on
+      // its row; anything else at that point (header, composer) covers it.
+      const row = button.closest("[data-message-id]");
+      return rect.top >= headerBottom - 0.5 &&
+        rect.bottom <= composerTop + 0.5 &&
+        hit !== null &&
+        scroller.contains(hit) &&
+        row?.contains(hit)
+        ? "visible"
+        : `top=${Math.round(rect.top)} bottom=${Math.round(rect.bottom)} header=${Math.round(headerBottom)} composer=${Math.round(composerTop)} now: st=${Math.round(scroller.scrollTop)} pad='${scroller.style.scrollPaddingTop}'`;
+    });
+    expect(placement, atReveal.text).toBe("visible");
+  });
+}
+
+// Bead buzz-lanes-ec2: Reply on an inline-thread message whose composer sits
+// under the floating composer dock reveals both the composer and the
+// replied-to message between the channel header and the dock. Contract
+// changed by root's 12.0 ruling: the WHOLE composer form (editor and toolbar,
+// Send included), not only the editor line, must clear the dock, and Send's
+// centre must hit-test to Send.
+for (const mode of ["pointer", "keyboard", "tall dock"] as const) {
+  test(`Reply reveals its composer and target above the composer dock (${mode})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installMockBridge(page);
+    await page.goto("/");
+    await page.getByTestId("channel-general").click();
+    await waitForMockChannelHeadReady(
+      page,
+      "general",
+      "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
+    );
+
+    const root = "c1".repeat(32);
+    await page.evaluate((root) => {
+      const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
+      if (!emit) throw new Error("Missing mock emitter");
+      const createdAt = Math.floor(Date.now() / 1000);
+      emit({
+        id: root,
+        channelName: "general",
+        createdAt,
+        content: "Reveal root",
+      });
+      for (let i = 0; i < 6; i++) {
+        emit({
+          channelName: "general",
+          parentEventId: root,
+          createdAt: createdAt + 1 + i,
+          content: Array.from(
+            { length: 4 },
+            (_, j) => `Reveal reply ${i}, paragraph ${j}`,
+          ).join("\n\n"),
+        });
+      }
+    }, root);
+
+    const summary = page.locator(
+      `[data-testid="message-thread-summary"][data-thread-head-id="${root}"]`,
+    );
+    await expect(summary).toBeVisible({ timeout: 15_000 });
+    if ((await summary.getAttribute("aria-expanded")) !== "true") {
+      await summary.click();
+    }
+    if (mode === "tall dock") {
+      await page
+        .getByTestId("channel-composer-overlay")
+        .getByTestId("message-input")
+        .fill("Tall dock line one.\nLine two.\nLine three.\nLine four.");
+    }
+    const inline = page.locator(
+      `[data-testid="inline-thread"][data-thread-head-id="${root}"]`,
+    );
+    const editor = inline.getByTestId("message-input");
+    const target = inline.getByTestId("message-row").last();
+    await expect(target).toContainText("Reveal reply 5");
+
+    // Wheel until the inline composer sits under the dock, its target above.
+    const timeline = page.getByTestId("message-timeline");
+    const box = await timeline.boundingBox();
+    if (!box) throw new Error("Missing timeline");
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    const dockTop = () =>
+      page
+        .getByTestId("channel-composer-overlay")
+        .evaluate((el) => el.getBoundingClientRect().top);
+    await expect
+      .poll(async () => {
+        const rect = await editor.boundingBox();
+        const dock = await dockTop();
+        if (!rect) return false;
+        const delta = rect.y + rect.height / 2 - (dock + 40);
+        if (Math.abs(delta) > 8) await page.mouse.wheel(0, delta);
+        return Math.abs(delta) <= 8;
+      })
+      .toBe(true);
+    await expect(editor).not.toBeFocused();
+
+    const reply = target.locator('[data-testid^="reply-message-"]').first();
+    await target.hover();
+    if (mode === "keyboard") {
+      await reply.focus();
+      await page.keyboard.press("Enter");
+    } else {
+      await reply.click();
+    }
+    await expect(editor).toBeFocused();
+
+    const placement = () =>
+      page.evaluate(() => {
+        const inlineThread = document.querySelector(
+          '[data-testid="inline-thread"][data-thread-head-id="' +
+            "c1".repeat(32) +
+            '"]',
+        );
+        const scroller = document.querySelector<HTMLElement>(
+          '[data-testid="message-timeline"]',
+        );
+        const dock = document.querySelector(
+          '[data-testid="channel-composer-overlay"]',
+        );
+        const composer = inlineThread?.querySelector(
+          '[data-testid="message-composer"]',
+        );
+        const send = composer?.querySelector('[data-testid="send-message"]');
+        const rows = inlineThread?.querySelectorAll(
+          '[data-testid="message-row"]',
+        );
+        const row = rows?.[rows.length - 1];
+        if (!scroller || !dock || !composer || !send || !row) return "missing";
+        const headerBottom =
+          scroller.getBoundingClientRect().top +
+          Number.parseFloat(getComputedStyle(scroller).paddingTop);
+        const dockTopPx = dock.getBoundingClientRect().top;
+        const fits = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= headerBottom - 1 && r.bottom <= dockTopPx + 1;
+        };
+        const sendRect = send.getBoundingClientRect();
+        // Send is disabled in an empty composer (pointer-events: none); lift
+        // that for the probe so the hit shows what really covers Send.
+        const pointerEvents = (send as HTMLElement).style.pointerEvents;
+        (send as HTMLElement).style.pointerEvents = "auto";
+        const hit = document.elementFromPoint(
+          sendRect.left + sendRect.width / 2,
+          sendRect.top + sendRect.height / 2,
+        );
+        (send as HTMLElement).style.pointerEvents = pointerEvents;
+        return fits(composer) && fits(row) && hit && send.contains(hit)
+          ? "both visible"
+          : `composer=${Math.round(composer.getBoundingClientRect().top)}-${Math.round(composer.getBoundingClientRect().bottom)} sendHit=${hit?.getAttribute("data-testid") ?? hit?.tagName} row=${Math.round(row.getBoundingClientRect().top)}-${Math.round(row.getBoundingClientRect().bottom)} header=${Math.round(headerBottom)} dock=${Math.round(dockTopPx)}`;
+      });
+    await expect.poll(placement, { timeout: 4_000 }).toBe("both visible");
   });
 }

@@ -38,6 +38,7 @@ import { useTimelineView } from "@/features/channels/ui/TimelineViewContext";
 import { useAnchoredScroll } from "./useAnchoredScroll";
 import { useLoadOlderOnScroll } from "./useLoadOlderOnScroll";
 import { useBufferedTimelineMessages } from "./useBufferedTimelineMessages";
+import { useSemanticTimelineBottom } from "./useSemanticTimelineBottom";
 import {
   DirectMessageIntroAvatarStack,
   type DirectMessageIntroParticipant,
@@ -417,61 +418,12 @@ const MessageTimelineBase = React.forwardRef<
     virtualizerRenderVersion,
   });
 
-  const hasConfirmedVirtualizerBottomRef = React.useRef(false);
-  const bottomConfirmationChannelRef = React.useRef(channelId);
-  if (bottomConfirmationChannelRef.current !== channelId) {
-    bottomConfirmationChannelRef.current = channelId;
-    hasConfirmedVirtualizerBottomRef.current = false;
-  }
-  const suppressNextSemanticBottomRef = React.useRef(false);
-  const semanticAtBottomRef = React.useRef(isSemanticallyAtBottom);
-  semanticAtBottomRef.current = isSemanticallyAtBottom;
-  const semanticBottomRafRef = React.useRef<number | null>(null);
-  const queueSemanticBottom = React.useCallback((atBottom: boolean) => {
-    semanticAtBottomRef.current = atBottom;
-    if (semanticBottomRafRef.current !== null) {
-      window.cancelAnimationFrame(semanticBottomRafRef.current);
-    }
-    semanticBottomRafRef.current = window.requestAnimationFrame(() => {
-      semanticBottomRafRef.current = null;
-      setIsSemanticallyAtBottom(atBottom);
-    });
-  }, []);
-  React.useEffect(
-    () => () => {
-      if (semanticBottomRafRef.current !== null) {
-        window.cancelAnimationFrame(semanticBottomRafRef.current);
-      }
-    },
-    [],
-  );
-  const handleVirtualizerAtBottomStateChange = React.useCallback(
-    (atBottom: boolean) => {
-      // Virtua can emit an intermediate non-bottom offset while its initial
-      // scroll-to-end is still converging. Do not turn that mount transient
-      // into a semantic dataset freeze: wait until this channel has reached a
-      // confirmed bottom once, then track genuine bottom -> history movement.
-      if (atBottom) {
-        hasConfirmedVirtualizerBottomRef.current = true;
-        onVirtualizerAtBottomStateChange(true);
-        if (suppressNextSemanticBottomRef.current) {
-          // Freezing the tail shortens Virtua's model and can itself make the
-          // current offset report "at bottom". That synthetic transition must
-          // not immediately release the snapshot and oscillate forever.
-          suppressNextSemanticBottomRef.current = false;
-        } else if (!semanticAtBottomRef.current) {
-          queueSemanticBottom(true);
-        }
-      } else if (hasConfirmedVirtualizerBottomRef.current) {
-        onVirtualizerAtBottomStateChange(false);
-        if (semanticAtBottomRef.current) {
-          suppressNextSemanticBottomRef.current = true;
-          queueSemanticBottom(false);
-        }
-      }
-    },
-    [onVirtualizerAtBottomStateChange, queueSemanticBottom],
-  );
+  const handleVirtualizerAtBottomStateChange = useSemanticTimelineBottom({
+    channelId,
+    isSemanticallyAtBottom,
+    setIsSemanticallyAtBottom,
+    onVirtualizerAtBottomStateChange,
+  });
 
   const timelineIntroSurface = showTimelineError
     ? null
@@ -935,7 +887,7 @@ const MessageTimelineBase = React.forwardRef<
               className={cn(
                 "flex w-full flex-col gap-2",
                 showChannelIntroOnly
-                  ? "pt-[var(--channel-top-chrome-height,4.5rem)]"
+                  ? channelChrome.timelineScrollerPadding
                   : channelChrome.contentPadding,
                 (showIntro ||
                   showTimelineError ||

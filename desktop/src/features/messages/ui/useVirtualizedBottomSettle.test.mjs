@@ -36,6 +36,7 @@ class ElementShim extends EventTargetShim {
     this.nodeType = 1;
     this.namespaceURI = "http://www.w3.org/1999/xhtml";
     this.dataset = {};
+    this.style = {};
     this.scrollTop = 0;
     this.scrollHeight = 0;
     this.clientHeight = 0;
@@ -452,4 +453,28 @@ test("public mounted-row restoration retires bottom intent before measurement ch
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+test("the scroller keeps header scroll padding only away from its live bottom", async () => {
+  const { refs, root, scroller } = await mountHarness();
+  void refs;
+  Object.assign(scroller, { clientHeight: 631, scrollHeight: 1233 });
+  scroller.scrollTop = 602;
+  scroller.dispatchEvent({ type: "scroll", target: scroller });
+  assert.equal(
+    scroller.style.scrollPaddingTop,
+    "",
+    "no padding at the bottom: it only nudged clamped reveals by 1px",
+  );
+  scroller.scrollTop = 200;
+  scroller.dispatchEvent({ type: "scroll", target: scroller });
+  assert.match(
+    scroller.style.scrollPaddingTop,
+    /--channel-top-chrome-height/,
+    "in history an adopted reveal lands below the floating header",
+  );
+  scroller.scrollTop = 600;
+  scroller.dispatchEvent({ type: "scroll", target: scroller });
+  assert.equal(scroller.style.scrollPaddingTop, "");
+  await act(async () => root.unmount());
 });

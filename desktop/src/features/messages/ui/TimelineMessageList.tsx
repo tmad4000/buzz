@@ -842,12 +842,21 @@ function VirtualizedTimelineRows({
       <PreserveVirtualizedItemVisibilityContext value={isPrepend}>
         <VList
           ref={listRef}
-          className="h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-2 pt-[var(--channel-top-chrome-height,4.5rem)]"
+          className={cn(
+            "h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-2",
+            channelChrome.timelineScrollerPadding,
+          )}
           data={items}
           item={VirtualizedTimelineItemShell}
           itemSize={estimateItemSize}
           bufferSize={offscreenBufferSize}
           keepMounted={retainedIndices}
+          // No static scroll-padding here (fix/119-ec2-held-publish): at the
+          // live bottom it turned Chrome's scroll-into-view-if-needed of a
+          // visible control into a 1px scroll, virtua then disabled pointer
+          // events on the rows, and the click landed on the bare timeline
+          // (inline-threads :8). useVirtualizedBottomSettle applies g1d's
+          // header scroll-padding only away from the bottom.
           style={{ overflowAnchor: "none" }}
           shift={isPrepend}
           onScroll={handleScroll}

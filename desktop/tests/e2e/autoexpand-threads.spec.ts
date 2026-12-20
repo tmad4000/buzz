@@ -74,101 +74,165 @@ async function marker(page: Page, id: string) {
     { pubkey: VIEWER, id },
   );
 }
-test("Smart exposes historical Q&A and first agent answer without a click; saved collapse wins", async ({
-  page,
-}) => {
-  const agent = "ab".repeat(32);
-  await installMockBridge(page, {
-    searchProfiles: [{ pubkey: agent, displayName: "Ava", isAgent: true }],
-  });
-  await page.addInitScript((pubkey) => {
-    const value = new Date(Date.now() - 172800000 + 1000000).toISOString();
-    const ids = [5000, 5001].map(
-      (id) => `msg:${id.toString(16).padStart(64, "0")}`,
+// Bead buzz-lanes-uqe (12.1): a programmatic scroll that leaves the live end
+// (here the test's own scrollTop write and scrollIntoViewIfNeeded) leaves
+// the live tail the way a wheel does; the timeline no longer pins straight
+// back to the bottom. That is intended. So the command and its agent answer
+// now arrive while the reader is in history, below the viewport, and the
+// answer is auto-expanded once the reader returns to the live end, by the
+// "N new messages"/Jump to latest pill or by wheeling down to it (the row
+// mounts, then Smart decides), without a click on the thread.
+for (const returnPath of ["pill", "wheel"] as const)
+  test(`Smart exposes historical Q&A and first agent answer without a click; saved collapse wins (${returnPath} return)`, async ({
+    page,
+  }) => {
+    const agent = "ab".repeat(32);
+    await installMockBridge(page, {
+      searchProfiles: [{ pubkey: agent, displayName: "Ava", isAgent: true }],
+    });
+    await page.addInitScript((pubkey) => {
+      const value = new Date(Date.now() - 172800000 + 1000000).toISOString();
+      const ids = [5000, 5001].map(
+        (id) => `msg:${id.toString(16).padStart(64, "0")}`,
+      );
+      localStorage.setItem(
+        `buzz.channel-read-state.v2:${pubkey}`,
+        JSON.stringify(Object.fromEntries(ids.map((id) => [id, value]))),
+      );
+    }, VIEWER);
+    await page.goto("/");
+    await ready(page);
+    const emit = emitter(page);
+    const q = await emit(
+      "Which build includes the sidebar fix?",
+      undefined,
+      TEST_IDENTITIES.bob.pubkey,
+      172800,
     );
-    localStorage.setItem(
-      `buzz.channel-read-state.v2:${pubkey}`,
-      JSON.stringify(Object.fromEntries(ids.map((id) => [id, value]))),
+    const a = await emit(
+      "Build 4; build 5 adds inline reading.",
+      q.id,
+      TEST_IDENTITIES.bob.pubkey,
+      172800,
     );
-  }, VIEWER);
-  await page.goto("/");
-  await ready(page);
-  const emit = emitter(page);
-  const q = await emit(
-    "Which build includes the sidebar fix?",
-    undefined,
-    TEST_IDENTITIES.bob.pubkey,
-    172800,
-  );
-  const a = await emit(
-    "Build 4; build 5 adds inline reading.",
-    q.id,
-    TEST_IDENTITIES.bob.pubkey,
-    172800,
-  );
-  await page.getByTestId("message-timeline").evaluate((node) => {
-    node.scrollTop = 0;
+    const timeline = page.getByTestId("message-timeline");
+    await timeline.evaluate((node) => {
+      node.scrollTop = 0;
+    });
+    await expect(inline(page, q.id)).toContainText(
+      "Build 4; build 5 adds inline reading.",
+    );
+    await inline(page, q.id)
+      .getByText("Build 4; build 5 adds inline reading.", { exact: true })
+      .scrollIntoViewIfNeeded();
+    await expect.poll(() => marker(page, a.id)).not.toBeNull();
+
+    // The reader stays in history: real wheel input up to the top of the
+    // timeline, so the premise does not depend on whether the scrolls above
+    // landed inside the hook's pin settle window, and the command emitted
+    // next lands well below the viewport.
+    const latest = page.getByTestId("message-scroll-to-latest");
+    const box = await timeline.boundingBox();
+    if (!box) throw new Error("Missing timeline");
+    const position = () =>
+      timeline.evaluate((node) => ({
+        top: node.scrollTop,
+        bottom: node.scrollHeight - node.clientHeight - node.scrollTop,
+      }));
+    // Several real wheel steps per poll, so a long history fits the default
+    // poll budget (review REVIEW-121C-AX77-SONNET); no scrollTop writes.
+    const wheelUntil = async (
+      deltaY: number,
+      done: (at: { top: number; bottom: number }) => boolean,
+    ) => {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await expect
+        .poll(async () => {
+          for (let step = 0; step < 4; step++) {
+            if (done(await position())) return true;
+            await page.mouse.wheel(0, deltaY);
+          }
+          return done(await position());
+        })
+        .toBe(true);
+    };
+    await wheelUntil(-400, (at) => at.top <= 2);
+    await expect(latest).toBeVisible();
+
+    const command = await emit("Check the CI result", undefined, VIEWER);
+    await expect(inline(page, command.id)).toHaveCount(0);
+    const focusAnchor = page.getByRole("button", {
+      name: "Toggle Sidebar",
+      exact: true,
+    });
+    await focusAnchor.focus();
+    await expect(focusAnchor).toBeFocused();
+    const agentAnswer = await emit(
+      "All required checks passed.",
+      command.id,
+      agent,
+    );
+    // Still in history when the answer arrives, and not expanded yet: the
+    // expansion below happens on the return (review: anti-vacuity).
+    await expect(latest).toBeVisible();
+    await expect(inline(page, command.id)).toHaveCount(0);
+    await expect(page.getByTestId("message-thread-panel")).toHaveCount(0);
+    await expect(focusAnchor).toBeFocused();
+
+    // Back to the live end; no click on the thread, no scrollTop write and
+    // no scrollIntoView before the expansion is asserted.
+    if (returnPath === "pill") {
+      await latest.click();
+    } else {
+      await wheelUntil(400, (at) => at.bottom <= 2);
+    }
+    await expect(
+      timeline.locator(
+        `[data-testid="message-row"][data-message-id="${command.id}"]`,
+      ),
+    ).toBeVisible();
+    await expect(inline(page, command.id)).toContainText(
+      "All required checks passed.",
+    );
+    await expect(page.getByTestId("message-thread-panel")).toHaveCount(0);
+    // Clicking the pill focuses the pill; wheeling keeps the reader's focus.
+    if (returnPath === "wheel") await expect(focusAnchor).toBeFocused();
+
+    await inline(page, command.id)
+      .getByText("All required checks passed.", { exact: true })
+      .scrollIntoViewIfNeeded();
+    // Auto-expanded and on screen is not read; a click on the reply is.
+    await page.waitForTimeout(2_200);
+    expect(await marker(page, agentAnswer.id)).toBeNull();
+    await inline(page, command.id)
+      .getByText("All required checks passed.", { exact: true })
+      .click();
+    await expect.poll(() => marker(page, agentAnswer.id)).not.toBeNull();
+    const keys = await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("buzz-thread-expansion.v1:"),
+      ),
+    );
+    expect(keys).toEqual([]);
+    fs.mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: `${shots}/smart-answers-${returnPath}.png` });
+    await toggle(page, q.id).scrollIntoViewIfNeeded();
+    await expect(toggle(page, q.id)).toHaveAttribute("aria-expanded", "true");
+    await toggle(page, q.id).focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(inline(page, q.id)).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await expect(inline(page, q.id)).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(inline(page, q.id)).toHaveCount(0);
+    const hidden = await emit("A later hidden reply stays unread.", q.id);
+    await expect(toggle(page, q.id)).toHaveAttribute("aria-expanded", "false");
+    expect(await marker(page, hidden.id)).toBeNull();
+    await page.getByTestId("channel-random").click();
+    await ready(page);
+    await expect(inline(page, q.id)).toHaveCount(0);
+    expect(await marker(page, hidden.id)).toBeNull();
   });
-  await expect(inline(page, q.id)).toContainText(
-    "Build 4; build 5 adds inline reading.",
-  );
-  await inline(page, q.id)
-    .getByText("Build 4; build 5 adds inline reading.", { exact: true })
-    .scrollIntoViewIfNeeded();
-  await expect.poll(() => marker(page, a.id)).not.toBeNull();
-  const command = await emit("Check the CI result", undefined, VIEWER);
-  await expect(inline(page, command.id)).toHaveCount(0);
-  const focusAnchor = page.getByRole("button", {
-    name: "Toggle Sidebar",
-    exact: true,
-  });
-  await focusAnchor.focus();
-  await expect(focusAnchor).toBeFocused();
-  const agentAnswer = await emit(
-    "All required checks passed.",
-    command.id,
-    agent,
-  );
-  await expect(inline(page, command.id)).toContainText(
-    "All required checks passed.",
-  );
-  await expect(page.getByTestId("message-thread-panel")).toHaveCount(0);
-  await expect(focusAnchor).toBeFocused();
-  await inline(page, command.id)
-    .getByText("All required checks passed.", { exact: true })
-    .scrollIntoViewIfNeeded();
-  // Auto-expanded and on screen is not read; a click on the reply is.
-  await page.waitForTimeout(2_200);
-  expect(await marker(page, agentAnswer.id)).toBeNull();
-  await inline(page, command.id)
-    .getByText("All required checks passed.", { exact: true })
-    .click();
-  await expect.poll(() => marker(page, agentAnswer.id)).not.toBeNull();
-  const keys = await page.evaluate(() =>
-    Object.keys(localStorage).filter((key) =>
-      key.startsWith("buzz-thread-expansion.v1:"),
-    ),
-  );
-  expect(keys).toEqual([]);
-  fs.mkdirSync(shots, { recursive: true });
-  await page.screenshot({ path: `${shots}/smart-answers.png` });
-  await toggle(page, q.id).scrollIntoViewIfNeeded();
-  await expect(toggle(page, q.id)).toHaveAttribute("aria-expanded", "true");
-  await toggle(page, q.id).focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(inline(page, q.id)).toHaveCount(0);
-  await page.keyboard.press("ArrowRight");
-  await expect(inline(page, q.id)).toBeVisible();
-  await page.keyboard.press("ArrowLeft");
-  await expect(inline(page, q.id)).toHaveCount(0);
-  const hidden = await emit("A later hidden reply stays unread.", q.id);
-  await expect(toggle(page, q.id)).toHaveAttribute("aria-expanded", "false");
-  expect(await marker(page, hidden.id)).toBeNull();
-  await page.getByTestId("channel-random").click();
-  await ready(page);
-  await expect(inline(page, q.id)).toHaveCount(0);
-  expect(await marker(page, hidden.id)).toBeNull();
-});
 test("nested choices synchronize with the side panel and beat later Expanded defaults", async ({
   page,
 }) => {

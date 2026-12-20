@@ -5,6 +5,19 @@
 export const TOP_CHROME_HEIGHT_DEFAULT = "40px";
 export const CHANNEL_CONTENT_TOP_PADDING_DEFAULT = "5.75rem";
 
+/**
+ * Bead buzz-lanes-04t: the one header-height token for the channel timeline.
+ * The floating channel header covers this much of the timeline's top: the
+ * measured header (`--buzz-channel-content-top-padding`, which follows the
+ * header when it wraps beside the Threads rail and a thread pane), or a
+ * huddle transcript's own `--channel-top-chrome-height`. The scroller's top
+ * padding, g1d's header scroll padding and the non-virtualized timeline views
+ * all use it. Tailwind needs literal classes, so `channelChrome` spells it out
+ * and chromeLayout.test.mjs pins every spelling to this token.
+ */
+export const TIMELINE_HEADER_INSET =
+  "max(var(--channel-top-chrome-height,0px),var(--buzz-channel-content-top-padding,5.75rem))";
+
 export const chromeCssVars = {
   topChromeHeight: "--buzz-top-chrome-height",
   channelContentTopPadding: "--buzz-channel-content-top-padding",
@@ -58,6 +71,19 @@ export const channelChrome = {
     "top-[calc(var(--buzz-channel-content-top-padding,5.75rem)+0.5rem)]",
   /** Height matching the measured channel header chrome. */
   headerHeight: "h-(--buzz-channel-content-top-padding,5.75rem)",
+  /**
+   * Top padding of the virtualized timeline scroller: clears the measured
+   * channel header chrome, including when it wraps (e.g. beside a thread
+   * pane), so no row sits "visible" but covered by the header. Folds in
+   * dc0b0e1a4 (11.9 msg4208) so 12.0 has one token (bead buzz-lanes-04t).
+   * Huddle transcripts zero the measured padding and keep their own
+   * `--channel-top-chrome-height`.
+   */
+  timelineScrollerPadding:
+    "pt-[max(var(--channel-top-chrome-height,0px),var(--buzz-channel-content-top-padding,5.75rem))]",
+  /** The same inset plus a 0.5rem gap, for padded timeline-pane views. */
+  timelineScrollerPaddingWithGap:
+    "pt-[calc(max(var(--channel-top-chrome-height,0px),var(--buzz-channel-content-top-padding,5.75rem))+0.5rem)]",
   /** Negative margin for overlaid channel chrome that should not affect flow. */
   negativeMargin: "-mb-(--buzz-channel-content-top-padding,5.75rem)",
 } as const;

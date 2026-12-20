@@ -4,8 +4,13 @@ import {
   captureVirtualizedReadingAnchor,
   hasVirtualizedReadingInput,
   isNearVirtualizedBottom,
+  hasControlAlignedAtTop,
+  isLayoutCompensation,
+  isReplyRevealInFlight,
+  readingAnchorDrift,
   preferredVirtualizedReadingRow,
   restoreVirtualizedReadingAnchor,
+  syncTimelineHeaderScrollPadding,
   type VirtualizedReadingAnchor,
 } from "./virtualizedReadingAnchor";
 import { isKeyboardFocus, revealFocusedControl } from "./focusReveal";
@@ -28,6 +33,31 @@ function isEditableKeyboardTarget(target: EventTarget | null) {
   );
 }
 
+/** How long a pin to the bottom may still be landing (virtua frames). */
+const PIN_SETTLE_MS = 300;
+/**
+ * How long after a pin virtua may still re-apply it. Its scheduler re-applies
+ * a scrollToIndex target on each item measurement and stops after 150 ms
+ * without one (a fresh 150 ms per measurement; timers run late under load).
+ * Lane d121x smk-diag: the re-apply came 15-192 ms after the loop's
+ * previous write. Kept tight, because superseding a pin that already
+ * finished is not free (see releaseInFlightPin).
+ */
+const PIN_IN_FLIGHT_MS = 250;
+/** Quiet time after an adopted reveal's last scroll before clearing the header. */
+const HEADER_CLEARANCE_SETTLE_MS = 120;
+/** Smaller upward moves are nudges, not reveals. */
+const HEADER_CLEARANCE_MIN_PX = 4;
+
+/**
+ * Did a move that began at `fromScrollTop` start at the live bottom, where
+ * the header scroll padding is off (syncTimelineHeaderScrollPadding's 32 px
+ * band)? Bead buzz-lanes-2q6.
+ */
+function startedAtLiveBottom(scroller: HTMLElement, fromScrollTop: number) {
+  return scroller.scrollHeight - scroller.clientHeight - fromScrollTop <= 32;
+}
+
 /** One geometry owner: bottom intent or a reading anchor, never both. */
 export function useVirtualizedBottomSettle(
   hostRef: React.RefObject<HTMLDivElement | null>,
@@ -45,6 +75,16 @@ export function useVirtualizedBottomSettle(
   const readingRestorationRef = React.useRef<symbol | null>(null);
   const correctedScrollTopRef = React.useRef<number | null>(null);
   const readerScrollPendingRef = React.useRef(false);
+  // When the hook last pinned to the bottom (review REVIEW-121-UQE-SONNET
+  // M1): a pin's scroll, and virtua's follow-up frames for it, are the hook's
+  // own and never "the reader leaving the live tail".
+  const pinnedAtRef = React.useRef(Number.NEGATIVE_INFINITY);
+  // Arms the 2q6 header correction from outside the scroll listeners (the
+  // restore-time recapture below; review REVIEW-121-RESTORE-SONNET).
+  const armHeaderClearanceRef = React.useRef<(() => void) | null>(null);
+  // Content or viewport resized this frame: the next scroll may be layout
+  // compensation (virtua's or ours), which the anchor must keep correcting.
+  const layoutChangedRef = React.useRef(false);
   const getScroller = React.useCallback(() => {
     const node = hostRef.current?.firstElementChild;
     return node instanceof HTMLDivElement ? node : null;
@@ -90,7 +130,10 @@ export function useVirtualizedBottomSettle(
         preferredVirtualizedReadingRow(scroller) ?? hoveredRowRef.current;
       if (
         !anchorRef.current ||
-        (preferred && anchorRef.current.row !== preferred)
+        (preferred && anchorRef.current.row !== preferred) ||
+        // While a Reply reveal moves the timeline, follow it: restoring the
+        // pre-reveal offset would undo the reveal.
+        isReplyRevealInFlight(scroller)
       ) {
         anchorRef.current = captureVirtualizedReadingAnchor(
           scroller,
@@ -104,6 +147,39 @@ export function useVirtualizedBottomSettle(
     }
     const anchor = anchorRef.current;
     if (!anchor) return reading;
+    // Bead buzz-lanes-uqe (lane d121r, diag-1628 hovered 3/16): an external
+    // move that carried the held row (a scrollIntoView) can reach this
+    // correction before its scroll event, or without adoption taking it, and
+    // restoring the STALE anchor reverted the reveal (882 -> 1897). Decide
+    // here as adoption does: if the timeline moved since the anchor was
+    // taken and the row moved with it, adopt the move; genuine layout drift
+    // (no matching scroll movement) and compensation are still restored.
+    const moved = scroller.scrollTop - anchor.scrollTop;
+    if (Math.abs(moved) > 0.5 && !isReplyRevealInFlight(scroller)) {
+      const drift = readingAnchorDrift(scroller, anchor);
+      if (drift !== null && !isLayoutCompensation(moved, drift)) {
+        const recaptured = captureVirtualizedReadingAnchor(
+          scroller,
+          scroller.contains(anchor.row) ? anchor.row : null,
+        );
+        anchorRef.current = recaptured;
+        // Nothing left to hold: don't claim the position (review, low).
+        if (!recaptured) return reading;
+        // This recapture can run before the reveal's scroll event, which
+        // then reads as compensation (drift 0) and never reaches adoption,
+        // the only other place that arms the 2q6 header correction. An
+        // upward move that STARTED at the live bottom (where the header
+        // scroll padding is off) arms it here as well. Judged by where the
+        // move started: a ResizeObserver frame has usually re-synced the
+        // padding for the new position by now.
+        if (
+          -moved > HEADER_CLEARANCE_MIN_PX &&
+          startedAtLiveBottom(scroller, anchor.scrollTop)
+        )
+          armHeaderClearanceRef.current?.();
+        return true;
+      }
+    }
     const before = scroller.scrollTop;
     const restored = restoreVirtualizedReadingAnchor(scroller, anchor);
     if (scroller.scrollTop !== before)
@@ -121,7 +197,13 @@ export function useVirtualizedBottomSettle(
       list.scrollSize - list.viewportSize - list.scrollOffset > 1 ||
       !Number.isFinite(list.scrollSize - list.viewportSize - list.scrollOffset)
     ) {
+      const before = scroller.scrollTop;
       list.scrollToIndex(lastIndex, { align: "end" });
+      pinnedAtRef.current = performance.now();
+      // Mark the pin as a correction, like the anchor restore does, so its
+      // scroll event is recognised even if content grew in between.
+      if (scroller.scrollTop !== before)
+        correctedScrollTopRef.current = scroller.scrollTop;
     }
     return true;
   }, [getScroller, itemsLengthRef, listRef]);
@@ -188,6 +270,11 @@ export function useVirtualizedBottomSettle(
     const scroller = getScroller();
     if (!scroller) return;
     const retireForNavigation = () => {
+      // Review REVIEW-121-STACK-SONNET M1: the reader's own scroll input
+      // cancels a pending header correction (bead buzz-lanes-2q6), which
+      // would otherwise shift the view after the reader took over.
+      clearTimeout(headerClearance);
+      headerClearance = undefined;
       bottomIntentRef.current = false;
       navigationOwnsPositionRef.current = false;
       hoveredRowRef.current = null;
@@ -266,7 +353,31 @@ export function useVirtualizedBottomSettle(
       )
         retireForNavigation();
     };
+    // Lane d121x smk-diag (smoke :1045): nothing in virtua cancels a pending
+    // scrollToIndex on the reader's input, so a pin still in flight pulled
+    // the reader straight back to the bottom when the rows they scrolled to
+    // measured. A newly scheduled scroll cancels virtua's pending one: hand
+    // it the reader's own offset, once per pin. Only when the reader really
+    // took over (bottom intent retired): a stale pending flag (a wheel at a
+    // boundary, a nested scroller, PageDown at the bottom) must not let a
+    // later pin's own scroll cancel that pin partway (review
+    // REVIEW-121D-SMK-OPT1-SONNET).
+    // Residual risk: the superseding scroll is itself a virtua schedule, so
+    // until 150 ms pass without a measurement it re-applies the offset where
+    // the reader's first scroll landed. A second wheel, momentum or a smooth page
+    // scroll in that window, most likely into rows still measuring, can be
+    // nudged back to that offset once.
+    const releaseInFlightPin = () => {
+      if (
+        bottomIntentRef.current ||
+        performance.now() - pinnedAtRef.current > PIN_IN_FLIGHT_MS
+      )
+        return;
+      pinnedAtRef.current = Number.NEGATIVE_INFINITY;
+      listRef.current?.scrollTo(scroller.scrollTop);
+    };
     const scroll = () => {
+      syncTimelineHeaderScrollPadding(scroller);
       if (correctedScrollTopRef.current === scroller.scrollTop) {
         correctedScrollTopRef.current = null;
         readerScrollPendingRef.current = false;
@@ -274,6 +385,7 @@ export function useVirtualizedBottomSettle(
       }
       if (readerScrollPendingRef.current) {
         readerScrollPendingRef.current = false;
+        releaseInFlightPin();
         anchorRef.current = captureVirtualizedReadingAnchor(
           scroller,
           preferredVirtualizedReadingRow(scroller),
@@ -281,11 +393,127 @@ export function useVirtualizedBottomSettle(
         resumeIfIdleAtBottom();
         return;
       }
+      // Bead buzz-lanes-uqe: an external scroll (scrollIntoView, find-in-page,
+      // automation; not a correction, not the reader's own input, not layout
+      // compensation) that leaves the bottom band while the timeline follows
+      // the live tail leaves it, the way a wheel does. Otherwise the next
+      // row measurement pinned it straight back to the bottom, again and
+      // again (lane diag-1434: 54 scrolls in 30 s, the click never landed).
+      if (
+        bottomIntentRef.current &&
+        !layoutChangedRef.current &&
+        !isNearVirtualizedBottom(scroller) &&
+        // Not the hook's own pin still landing (virtua may apply it over a
+        // few frames, so no single scrollTop matches).
+        performance.now() - pinnedAtRef.current > PIN_SETTLE_MS
+      ) {
+        bottomIntentRef.current = false;
+        navigationOwnsPositionRef.current = false;
+        cancelFrame();
+        anchorRef.current = captureVirtualizedReadingAnchor(
+          scroller,
+          preferredVirtualizedReadingRow(scroller),
+        );
+        onReadingIntentChangeRef.current?.(false);
+        return;
+      }
       if (!bottomIntentRef.current && !hasReadingInteraction(scroller)) {
         anchorRef.current = captureVirtualizedReadingAnchor(scroller);
         resumeIfIdleAtBottom();
       }
     };
+    // Bead buzz-lanes-g1d: while the reader holds a row (hover, focused
+    // draft, selection), corrections restore its anchor after every render.
+    // A scroll that neither the reader's own input nor layout compensation
+    // caused (scrollIntoView, find-in-page, focus scrolling, automation) is
+    // a deliberate move, so adopt it as the new anchor. Capture on the parent
+    // runs before virtua's own scroll listener re-renders and corrects.
+    syncTimelineHeaderScrollPadding(scroller);
+    const host = scroller.parentElement;
+    let lastAdoptScrollTop = scroller.scrollTop;
+    // Judged by the held row, before any correction runs (this listener is
+    // capture-phase on the parent): unknown (no anchor or row gone) stays
+    // compensation, as before.
+    const isLayoutCompensationForAnchor = (scrollDelta: number) => {
+      const anchor = anchorRef.current;
+      const drift = anchor ? readingAnchorDrift(scroller, anchor) : null;
+      return drift === null || isLayoutCompensation(scrollDelta, drift);
+    };
+    // Bead buzz-lanes-2q6 (inline-threads :1608, lane d120-nt-is): a reveal
+    // adopted while the reader holds a row at the live bottom, where the
+    // header scroll padding is off, lands its target at the scroller top,
+    // under the floating header. Once that upward scroll settles, move the
+    // content down by the header inset, once. Debounced rather than on
+    // scrollend: Buzz on macOS runs in WKWebView, which has no scrollend.
+    // Not for Reply reveals (ec2 adds the header to its own margin) or small
+    // nudges.
+    let headerClearance: ReturnType<typeof setTimeout> | undefined;
+    const clearHeaderAfterReveal = () => {
+      headerClearance = undefined;
+      if (!scroller.isConnected || !hasReadingInteraction(scroller)) return;
+      // Only when the reveal really left a control under the header (M2).
+      if (!hasControlAlignedAtTop(scroller)) return;
+      const view = scroller.ownerDocument.defaultView;
+      const header = Number.parseFloat(
+        view?.getComputedStyle(scroller).paddingTop ?? "",
+      );
+      if (!Number.isFinite(header) || header <= 0) return;
+      const before = scroller.scrollTop;
+      scroller.scrollTop = Math.max(0, before - header);
+      if (scroller.scrollTop === before) return;
+      correctedScrollTopRef.current = scroller.scrollTop;
+      lastAdoptScrollTop = scroller.scrollTop;
+      anchorRef.current = captureVirtualizedReadingAnchor(
+        scroller,
+        preferredVirtualizedReadingRow(scroller),
+      );
+    };
+    const armHeaderClearance = () => {
+      clearTimeout(headerClearance);
+      headerClearance = setTimeout(
+        clearHeaderAfterReveal,
+        HEADER_CLEARANCE_SETTLE_MS,
+      );
+    };
+    armHeaderClearanceRef.current = armHeaderClearance;
+    const adoptExternalScroll = (event: Event) => {
+      if (event.target !== scroller) return;
+      const scrollDelta = scroller.scrollTop - lastAdoptScrollTop;
+      lastAdoptScrollTop = scroller.scrollTop;
+      // Still moving: wait for the reveal to settle.
+      if (headerClearance !== undefined) armHeaderClearance();
+      if (
+        correctedScrollTopRef.current === scroller.scrollTop ||
+        readerScrollPendingRef.current ||
+        // In a layout-change frame only genuine compensation is skipped. A
+        // Reply reveal's scroll shares its frame with the composer's growth,
+        // and a scroll that exposed new rows makes them measure in its frame
+        // (bead buzz-lanes-uqe; lane d121c): both are deliberate.
+        (layoutChangedRef.current &&
+          !isReplyRevealInFlight(scroller) &&
+          isLayoutCompensationForAnchor(scrollDelta)) ||
+        bottomIntentRef.current ||
+        !anchorRef.current ||
+        !hasReadingInteraction(scroller)
+      )
+        return;
+      anchorRef.current = captureVirtualizedReadingAnchor(
+        scroller,
+        preferredVirtualizedReadingRow(scroller),
+      );
+      if (
+        -scrollDelta > HEADER_CLEARANCE_MIN_PX &&
+        // Where the move started, not the padding now: an earlier
+        // ResizeObserver frame may already have re-synced it.
+        startedAtLiveBottom(scroller, scroller.scrollTop - scrollDelta) &&
+        !isReplyRevealInFlight(scroller)
+      )
+        armHeaderClearance();
+    };
+    host?.addEventListener("scroll", adoptExternalScroll, {
+      capture: true,
+      passive: true,
+    });
     scroller.addEventListener("pointerdown", pointerDown, { passive: true });
     scroller.addEventListener("pointermove", pointerMove, { passive: true });
     scroller.addEventListener("pointerleave", pointerLeave, { passive: true });
@@ -299,6 +527,11 @@ export function useVirtualizedBottomSettle(
     scroller.ownerDocument.addEventListener("selectionchange", readingInput);
     window.addEventListener("keydown", keyDown, true);
     return () => {
+      clearTimeout(headerClearance);
+      armHeaderClearanceRef.current = null;
+      host?.removeEventListener("scroll", adoptExternalScroll, {
+        capture: true,
+      });
       scroller.removeEventListener("pointerdown", pointerDown);
       scroller.removeEventListener("pointermove", pointerMove);
       scroller.removeEventListener("pointerleave", pointerLeave);
@@ -317,6 +550,7 @@ export function useVirtualizedBottomSettle(
     cancelFrame,
     getScroller,
     hasReadingInteraction,
+    listRef,
     preserveReadingPosition,
     resumeIfIdleAtBottom,
   ]);
@@ -335,10 +569,25 @@ export function useVirtualizedBottomSettle(
       return;
     // Reuse the existing measurement observer for both owners. It never writes
     // React state and coalesces physical corrections to one animation frame.
-    const observer = new ResizeObserver(scheduleCorrection);
+    let settledFrame: number | null = null;
+    const observer = new ResizeObserver(() => {
+      layoutChangedRef.current = true;
+      syncTimelineHeaderScrollPadding(scroller);
+      if (settledFrame !== null) cancelAnimationFrame(settledFrame);
+      // Scroll events for this frame's compensation dispatch before the next
+      // animation frame callbacks, so clear the flag only after them.
+      settledFrame = requestAnimationFrame(() => {
+        settledFrame = null;
+        layoutChangedRef.current = false;
+      });
+      scheduleCorrection();
+    });
     observer.observe(content);
     observer.observe(scroller);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (settledFrame !== null) cancelAnimationFrame(settledFrame);
+    };
   }, [getScroller, scheduleCorrection]);
   React.useEffect(() => cancelFrame, [cancelFrame]);
   return {
