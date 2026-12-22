@@ -127,6 +127,8 @@ export function useInlineThreadData(
       messages,
       summary.replyCount,
       currentPubkey,
+      undefined,
+      summary.lastReplyAt ?? null,
     );
     return result?.kind === "compact" && !complete ? null : result;
   }, [
@@ -135,6 +137,7 @@ export function useInlineThreadData(
     root,
     messages,
     summary.replyCount,
+    summary.lastReplyAt,
     currentPubkey,
     complete,
   ]);

@@ -33,6 +33,7 @@ import {
 } from "@/features/messages/lib/threadExpansionStorage";
 import { needsParentQuote } from "@/features/messages/lib/threadParentQuote";
 import { completeThreadAncestors } from "@/features/messages/lib/unreadSidebar";
+import { isSmartThreadCandidate } from "@/features/messages/lib/threadDisplayPolicy";
 import { useThreadForkLayout } from "@/features/messages/ui/useThreadForkLayout";
 import {
   THREAD_NARROW_LEVEL_CAP,
@@ -104,8 +105,7 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
     actorReady &&
     choice === undefined &&
     auto.policy.channels === "smart" &&
-    summary.replyCount >= 1 &&
-    summary.replyCount <= 4;
+    isSmartThreadCandidate(summary);
   const enabled =
     choice === true || (choice === undefined && (automatic || candidate));
   const data = useInlineThreadData(
@@ -171,8 +171,11 @@ function ScopedInlineThread(props: Props & { storageKey: string }) {
       ready,
       lastAt: summary.lastReplyAt ?? root.createdAt,
       answerId: kind === "answer" ? data.decision?.answerId : undefined,
+      agent: kind === "answer" ? data.decision?.agent === true : undefined,
+      idle: !enabled,
     });
   }, [
+    enabled,
     auto.register,
     auto.policy.channels,
     actorReady,

@@ -233,6 +233,66 @@ for (const returnPath of ["pill", "wheel"] as const)
     await expect(inline(page, q.id)).toHaveCount(0);
     expect(await marker(page, hidden.id)).toBeNull();
   });
+
+// Bead buzz-lanes-j6z (root 2026-12-18). Jacob: long or code-heavy AI
+// replies stayed collapsed in inline threads; Smart only opened answers that
+// passed the short-reply test (<=600 chars, <=8 lines, no code). A finished
+// agent reply is an answer at any length, and a thread whose newest reply is
+// from an agent qualifies, whatever its size.
+test("Smart opens a long code-fenced agent answer without a click", async ({
+  page,
+}) => {
+  const agent = "ab".repeat(32);
+  await installMockBridge(page, {
+    searchProfiles: [{ pubkey: agent, displayName: "Ava", isAgent: true }],
+  });
+  await page.goto("/");
+  await ready(page);
+  const emit = emitter(page);
+  const command = await emit("Refactor the CI config", undefined, VIEWER);
+  const code = Array.from(
+    { length: 36 },
+    (_, line) => `  step_${line}: run ./ci.sh --stage ${line}`,
+  ).join("\n");
+  await emit(
+    `Done. The new pipeline:\n\n\`\`\`yaml\njobs:\n${code}\n\`\`\`\n\nAll required checks passed.`,
+    command.id,
+    agent,
+  );
+  await expect(inline(page, command.id)).toContainText(
+    "All required checks passed.",
+  );
+  await expect(inline(page, command.id)).toContainText("step_35");
+  await expect(page.getByTestId("message-thread-panel")).toHaveCount(0);
+  await expect(toggle(page, command.id)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+test("Smart opens a longer thread whose newest reply is an agent's", async ({
+  page,
+}) => {
+  const agent = "ab".repeat(32);
+  await installMockBridge(page, {
+    searchProfiles: [{ pubkey: agent, displayName: "Ava", isAgent: true }],
+  });
+  await page.goto("/");
+  await ready(page);
+  const emit = emitter(page);
+  const root = await emit("Plan for the release notes", undefined, VIEWER);
+  for (const point of ["scope", "owners", "dates", "risks", "format"])
+    await emit(`Point: ${point}`, root.id, TEST_IDENTITIES.bob.pubkey);
+  await emit(
+    `Summary of the five points:\n\n\`\`\`md\n- scope\n- owners\n- dates\n- risks\n- format\n\`\`\``,
+    root.id,
+    agent,
+  );
+  await expect(inline(page, root.id)).toContainText(
+    "Summary of the five points",
+  );
+  await expect(page.getByTestId("message-thread-panel")).toHaveCount(0);
+});
 test("nested choices synchronize with the side panel and beat later Expanded defaults", async ({
   page,
 }) => {
