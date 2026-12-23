@@ -132,9 +132,16 @@ export function preferredVirtualizedReadingRow(
   // The focused editor is a sibling of its message articles in production.
   // Its transport reply target can be a different, stationary visible row;
   // anchoring that target would still let the editor/caret drift.
-  const editorRect = active.getBoundingClientRect();
+  // Hold the composer's own max-height scroller (message-input-scroll), not
+  // the editor inside it: as a long draft scrolls there, the editor's box
+  // moves up while what the reader sees stays put, and holding the editor's
+  // top dragged the timeline along (12.3 hotfix, review r2).
+  const held =
+    active.closest<HTMLElement>("[data-testid='message-input-scroll']") ??
+    active;
+  const editorRect = held.getBoundingClientRect();
   if (editorRect.bottom > viewport.top && editorRect.top < viewport.bottom)
-    return active;
+    return held;
   const composer = active.closest<HTMLElement>(
     "[data-testid='message-composer']",
   );

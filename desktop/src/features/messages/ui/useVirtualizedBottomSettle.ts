@@ -14,7 +14,9 @@ import {
   type VirtualizedReadingAnchor,
 } from "./virtualizedReadingAnchor";
 import { isKeyboardFocus, revealFocusedControl } from "./focusReveal";
+import { keepFocusedInlineCaretVisible } from "../lib/replyReveal";
 
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
 const SCROLL_INTENT_KEYS = new Set([
   "ArrowDown",
   "ArrowUp",
@@ -75,6 +77,10 @@ export function useVirtualizedBottomSettle(
   const readingRestorationRef = React.useRef<symbol | null>(null);
   const correctedScrollTopRef = React.useRef<number | null>(null);
   const readerScrollPendingRef = React.useRef(false);
+  // 12.3 hotfix (review REVIEW-123-HOTFIX-SONNET (1)): the caret is followed
+  // only after the reader typed or moved the caret in a focused inline
+  // editor, and no longer once they scrolled (wheel, touch, scroll keys).
+  const caretFollowRef = React.useRef(false);
   // When the hook last pinned to the bottom (review REVIEW-121-UQE-SONNET
   // M1): a pin's scroll, and virtua's follow-up frames for it, are the hook's
   // own and never "the reader leaving the live tail".
@@ -101,6 +107,7 @@ export function useVirtualizedBottomSettle(
     );
   }, []);
   const cancel = React.useCallback(() => {
+    caretFollowRef.current = false;
     bottomIntentRef.current = false;
     navigationOwnsPositionRef.current = true;
     anchorRef.current = null;
@@ -123,68 +130,88 @@ export function useVirtualizedBottomSettle(
     const scroller = getScroller();
     if (!scroller) return false;
     const reading = hasReadingInteraction(scroller);
-    if (reading) {
-      bottomIntentRef.current = false;
-      cancelFrame();
-      const preferred =
-        preferredVirtualizedReadingRow(scroller) ?? hoveredRowRef.current;
-      if (
-        !anchorRef.current ||
-        (preferred && anchorRef.current.row !== preferred) ||
-        // While a Reply reveal moves the timeline, follow it: restoring the
-        // pre-reveal offset would undo the reveal.
-        isReplyRevealInFlight(scroller)
-      ) {
-        anchorRef.current = captureVirtualizedReadingAnchor(
-          scroller,
-          preferred,
-        );
-      }
-    } else if (bottomIntentRef.current) {
-      return false;
-    } else if (!anchorRef.current && !isNearVirtualizedBottom(scroller)) {
-      anchorRef.current = captureVirtualizedReadingAnchor(scroller);
-    }
-    const anchor = anchorRef.current;
-    if (!anchor) return reading;
-    // Bead buzz-lanes-uqe (lane d121r, diag-1628 hovered 3/16): an external
-    // move that carried the held row (a scrollIntoView) can reach this
-    // correction before its scroll event, or without adoption taking it, and
-    // restoring the STALE anchor reverted the reveal (882 -> 1897). Decide
-    // here as adoption does: if the timeline moved since the anchor was
-    // taken and the row moved with it, adopt the move; genuine layout drift
-    // (no matching scroll movement) and compensation are still restored.
-    const moved = scroller.scrollTop - anchor.scrollTop;
-    if (Math.abs(moved) > 0.5 && !isReplyRevealInFlight(scroller)) {
-      const drift = readingAnchorDrift(scroller, anchor);
-      if (drift !== null && !isLayoutCompensation(moved, drift)) {
-        const recaptured = captureVirtualizedReadingAnchor(
-          scroller,
-          scroller.contains(anchor.row) ? anchor.row : null,
-        );
-        anchorRef.current = recaptured;
-        // Nothing left to hold: don't claim the position (review, low).
-        if (!recaptured) return reading;
-        // This recapture can run before the reveal's scroll event, which
-        // then reads as compensation (drift 0) and never reaches adoption,
-        // the only other place that arms the 2q6 header correction. An
-        // upward move that STARTED at the live bottom (where the header
-        // scroll padding is off) arms it here as well. Judged by where the
-        // move started: a ResizeObserver frame has usually re-synced the
-        // padding for the new position by now.
+    const result = ((): boolean => {
+      if (reading) {
+        bottomIntentRef.current = false;
+        cancelFrame();
+        const preferred =
+          preferredVirtualizedReadingRow(scroller) ?? hoveredRowRef.current;
         if (
-          -moved > HEADER_CLEARANCE_MIN_PX &&
-          startedAtLiveBottom(scroller, anchor.scrollTop)
-        )
-          armHeaderClearanceRef.current?.();
-        return true;
+          !anchorRef.current ||
+          (preferred && anchorRef.current.row !== preferred) ||
+          // While a Reply reveal moves the timeline, follow it: restoring the
+          // pre-reveal offset would undo the reveal.
+          isReplyRevealInFlight(scroller)
+        ) {
+          anchorRef.current = captureVirtualizedReadingAnchor(
+            scroller,
+            preferred,
+          );
+        }
+      } else if (bottomIntentRef.current) {
+        return false;
+      } else if (!anchorRef.current && !isNearVirtualizedBottom(scroller)) {
+        anchorRef.current = captureVirtualizedReadingAnchor(scroller);
       }
-    }
-    const before = scroller.scrollTop;
-    const restored = restoreVirtualizedReadingAnchor(scroller, anchor);
-    if (scroller.scrollTop !== before)
+      const anchor = anchorRef.current;
+      if (!anchor) return reading;
+      // Bead buzz-lanes-uqe (lane d121r, diag-1628 hovered 3/16): an external
+      // move that carried the held row (a scrollIntoView) can reach this
+      // correction before its scroll event, or without adoption taking it, and
+      // restoring the STALE anchor reverted the reveal (882 -> 1897). Decide
+      // here as adoption does: if the timeline moved since the anchor was
+      // taken and the row moved with it, adopt the move; genuine layout drift
+      // (no matching scroll movement) and compensation are still restored.
+      const moved = scroller.scrollTop - anchor.scrollTop;
+      if (Math.abs(moved) > 0.5 && !isReplyRevealInFlight(scroller)) {
+        const drift = readingAnchorDrift(scroller, anchor);
+        if (drift !== null && !isLayoutCompensation(moved, drift)) {
+          const recaptured = captureVirtualizedReadingAnchor(
+            scroller,
+            scroller.contains(anchor.row) ? anchor.row : null,
+          );
+          anchorRef.current = recaptured;
+          // Nothing left to hold: don't claim the position (review, low).
+          if (!recaptured) return reading;
+          // This recapture can run before the reveal's scroll event, which
+          // then reads as compensation (drift 0) and never reaches adoption,
+          // the only other place that arms the 2q6 header correction. An
+          // upward move that STARTED at the live bottom (where the header
+          // scroll padding is off) arms it here as well. Judged by where the
+          // move started: a ResizeObserver frame has usually re-synced the
+          // padding for the new position by now.
+          if (
+            -moved > HEADER_CLEARANCE_MIN_PX &&
+            startedAtLiveBottom(scroller, anchor.scrollTop)
+          )
+            armHeaderClearanceRef.current?.();
+          return true;
+        }
+      }
+      const before = scroller.scrollTop;
+      const restored = restoreVirtualizedReadingAnchor(scroller, anchor);
+      if (scroller.scrollTop !== before)
+        correctedScrollTopRef.current = scroller.scrollTop;
+      return restored || reading;
+    })();
+    // 12.3 hotfix: while the reader types in an inline reply composer, its
+    // caret stays visible above the composer dock and below the header,
+    // whatever the anchor restore just did (lane d123r). Not while a Reply
+    // reveal is moving the timeline: that reveal places the composer itself.
+    if (
+      reading &&
+      caretFollowRef.current &&
+      !isReplyRevealInFlight(scroller) &&
+      keepFocusedInlineCaretVisible(scroller)
+    ) {
       correctedScrollTopRef.current = scroller.scrollTop;
-    return restored || reading;
+      anchorRef.current = captureVirtualizedReadingAnchor(
+        scroller,
+        preferredVirtualizedReadingRow(scroller),
+      );
+      return true;
+    }
+    return result;
   }, [cancelFrame, getScroller, hasReadingInteraction]);
 
   const pinToBottom = React.useCallback((): boolean => {
@@ -275,6 +302,7 @@ export function useVirtualizedBottomSettle(
       // would otherwise shift the view after the reader took over.
       clearTimeout(headerClearance);
       headerClearance = undefined;
+      caretFollowRef.current = false;
       bottomIntentRef.current = false;
       navigationOwnsPositionRef.current = false;
       hoveredRowRef.current = null;
@@ -340,7 +368,30 @@ export function useVirtualizedBottomSettle(
           preferredVirtualizedReadingRow(scroller),
         );
     };
-    const focusOut = () => queueMicrotask(readingInput);
+    const focusOut = (event: FocusEvent) => {
+      // The reader left the inline editor: stop following its caret.
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("[data-testid='inline-thread']")
+      )
+        caretFollowRef.current = false;
+      queueMicrotask(readingInput);
+    };
+    // Typing or moving the caret in a focused inline editor: follow it.
+    const caretIntent = (event: Event) => {
+      const key = (event as Partial<KeyboardEvent>).key;
+      if (typeof key === "string" && MODIFIER_KEYS.has(key)) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        scroller.contains(target) &&
+        target.closest("[data-testid='inline-thread']") &&
+        (target.isContentEditable ||
+          target.closest("[contenteditable='true']") !== null)
+      )
+        caretFollowRef.current = true;
+    };
     const keyDown = (event: KeyboardEvent) => {
       if (
         !event.altKey &&
@@ -497,6 +548,9 @@ export function useVirtualizedBottomSettle(
         !hasReadingInteraction(scroller)
       )
         return;
+      // An external scroll the reader did not type (find, automation, another
+      // reveal): it owns the position now, not the caret (review r2 (a)).
+      caretFollowRef.current = false;
       anchorRef.current = captureVirtualizedReadingAnchor(
         scroller,
         preferredVirtualizedReadingRow(scroller),
@@ -521,6 +575,9 @@ export function useVirtualizedBottomSettle(
       passive: true,
     });
     scroller.addEventListener("wheel", wheel, { passive: true });
+    scroller.addEventListener("keydown", caretIntent, true);
+    scroller.addEventListener("input", caretIntent, true);
+    scroller.addEventListener("pointerdown", caretIntent, true);
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     scroller.addEventListener("scroll", scroll, { passive: true });
@@ -537,6 +594,9 @@ export function useVirtualizedBottomSettle(
       scroller.removeEventListener("pointerleave", pointerLeave);
       scroller.removeEventListener("touchmove", retireForNavigation);
       scroller.removeEventListener("wheel", wheel);
+      scroller.removeEventListener("keydown", caretIntent, true);
+      scroller.removeEventListener("input", caretIntent, true);
+      scroller.removeEventListener("pointerdown", caretIntent, true);
       scroller.removeEventListener("focusin", focusIn);
       scroller.removeEventListener("focusout", focusOut);
       scroller.removeEventListener("scroll", scroll);
