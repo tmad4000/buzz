@@ -30,11 +30,23 @@ import { ChannelIntroBlock, type ChannelIntro } from "./ChannelIntroBlock";
 import { MessageTimelineErrorCard } from "./MessageTimelineErrorCard";
 import { TimelineSkeleton, useTimelineSkeletonRows } from "./TimelineSkeleton";
 import { TimelineMessageList } from "./TimelineMessageList";
+import {
+  TimelinePaintSnapshotCapture,
+  TimelinePaintSnapshotOverlay,
+  useTimelinePaintSnapshot,
+} from "./TimelinePaintSnapshotOverlay";
 import type { TimelineVirtualizerApi } from "./TimelineMessageList";
 import { MarkChannelReadFooter } from "./MarkChannelReadFooter";
 import { useFirstUnreadIsAbove, useUnreadLanding } from "./useUnreadLanding";
+import {
+  useStaleEntryRevalidation,
+  withSeenHeld,
+} from "./useStaleEntryRevalidation";
 import { isChannelRow } from "@/features/channels/ui/useChannelRead";
-import { useTimelineView } from "@/features/channels/ui/TimelineViewContext";
+import {
+  TimelineViewContext,
+  useTimelineView,
+} from "@/features/channels/ui/TimelineViewContext";
 import { useAnchoredScroll } from "./useAnchoredScroll";
 import { useLoadOlderOnScroll } from "./useLoadOlderOnScroll";
 import { useBufferedTimelineMessages } from "./useBufferedTimelineMessages";
@@ -552,14 +564,41 @@ const MessageTimelineBase = React.forwardRef<
     [scrollToMessage],
   );
 
+  const timelineView = useTimelineView();
+  const { channelRead, mode: timelineMode } = timelineView;
+  const paintSnapshot = useTimelinePaintSnapshot(
+    channelId ?? null,
+    targetMessageId === null &&
+      searchActiveMessageId === null &&
+      // Unread landing (useUnreadLanding) moves a reader with a position to
+      // the first unread; only that entry leaves the copied bottom view.
+      !(firstUnreadMessageId !== null && channelRead?.hasPosition === true),
+  );
   // Unread survives scrolling, so the jump stays available for as long as the
   // first unread message is above the viewport.
-  const { channelRead, mode: timelineMode } = useTimelineView();
   const isFirstUnreadAbove = useFirstUnreadIsAbove(
     renderedMessages,
     firstUnreadMessageId,
     virtualizerScrollParent,
     virtualizerRenderVersion,
+  );
+  // A stale entry paints cached rows at once; landing on the first unread
+  // waits until the relay window has revalidated them.
+  const awaitingRevalidation = useStaleEntryRevalidation(
+    paintSnapshot.queryClient,
+    channelId ?? null,
+  );
+  // After-seen reading waits for the relay window itself, even through a
+  // failed fetch: a dwell on unconfirmed rows must not move the read
+  // frontier across a gap the relay window has yet to fill.
+  const awaitingConfirmation = useStaleEntryRevalidation(
+    paintSnapshot.queryClient,
+    channelId ?? null,
+    { untilConfirmed: true },
+  );
+  const seenHeldTimelineView = React.useMemo(
+    () => withSeenHeld(timelineView, awaitingConfirmation),
+    [awaitingConfirmation, timelineView],
   );
   useUnreadLanding({
     channelId,
@@ -572,6 +611,7 @@ const MessageTimelineBase = React.forwardRef<
     isReady:
       !showTimelineSkeleton &&
       !isRenderPending &&
+      !awaitingRevalidation &&
       timelineVirtualizerApi !== null,
     jumpToMessage: scrollToMessage,
     scroller: virtualizerScrollParent,
@@ -730,6 +770,24 @@ const MessageTimelineBase = React.forwardRef<
     [activeChannelIntro, activeDirectMessageIntro, activePinnedIntro],
   );
 
+  // The capture precedes the list and shares its channel key, so it is torn
+  // down with the list and its cleanup runs (copying the list) before React
+  // detaches the list's DOM in the same commit.
+  const withPaintSnapshotCapture = (list: React.ReactNode) =>
+    list ? (
+      <>
+        <TimelinePaintSnapshotCapture
+          key={`paint-capture:${scrollContainerDomKey}`}
+          channelId={channelId ?? null}
+          containerRef={scrollContainerRef}
+          queryClient={paintSnapshot.queryClient}
+        />
+        <TimelineViewContext.Provider value={seenHeldTimelineView}>
+          {list}
+        </TimelineViewContext.Provider>
+      </>
+    ) : null;
+
   const handleVirtualizerRangeChanged = React.useCallback(() => {
     bumpVirtualizerRenderVersion();
   }, []);
@@ -787,6 +845,7 @@ const MessageTimelineBase = React.forwardRef<
       unfollowThreadById={unfollowThreadById}
     />
   ) : null;
+  const timelineListWithCapture = withPaintSnapshotCapture(timelineList);
 
   // A frozen tail can still have buffered live rows when physically at bottom.
   const latestControl =
@@ -874,13 +933,14 @@ const MessageTimelineBase = React.forwardRef<
           key={scrollContainerDomKey}
           onScroll={useTimelineVirtualizer ? undefined : onScroll}
           ref={scrollContainerRef}
+          {...paintSnapshot.containerProps}
         >
           {useTimelineVirtualizer && timelineList ? (
             <div
               className="h-full min-h-0 w-full"
               data-render-pending={isRenderPending ? "true" : undefined}
             >
-              {timelineList}
+              {timelineListWithCapture}
             </div>
           ) : (
             <div
@@ -982,13 +1042,21 @@ const MessageTimelineBase = React.forwardRef<
                     )}
                     data-render-pending={isRenderPending ? "true" : undefined}
                   >
-                    {timelineList}
+                    {timelineListWithCapture}
                   </div>
                 ) : null}
               </div>
             </div>
           )}
         </div>
+
+        {paintSnapshot.snapshot ? (
+          <TimelinePaintSnapshotOverlay
+            containerRef={scrollContainerRef}
+            onHandOver={paintSnapshot.handOver}
+            snapshot={paintSnapshot.snapshot}
+          />
+        ) : null}
 
         {latestControl &&
           (latestControlHost ? (

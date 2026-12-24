@@ -5,6 +5,7 @@ import {
   type ChannelHeadScope,
 } from "@/shared/api/tauriChannelHeadCache";
 import { channelMessagesKey, channelWindowKey } from "./messageQueryKeys";
+import { markChannelHeadUntouched } from "./intentOnlyChannelWindows";
 import { parseChannelWindowResponse } from "./channelWindowResponse";
 import {
   type ChannelWindowStore,
@@ -62,26 +63,48 @@ export function hydrateChannelHeads(
   hydrations.set(queryClient, hydration);
   return hydration;
 }
-/** Load an older cached conversation only when navigation actually opens it. */
+/**
+ * Load an older cached conversation when navigation opens it. An intent
+ * prefetch passes `touch: false`: the head is read for the paint, but the
+ * saved row's visit time (boot hydration order, eviction) is left alone.
+ */
 export async function hydrateChannelHeadForNavigation(
+  queryClient: QueryClient,
+  channelId: string,
+  { touch = true }: { touch?: boolean } = {},
+): Promise<void> {
+  const scope = cacheScopes.get(queryClient);
+  if (scope && !queryClient.getQueryData(channelMessagesKey(channelId)))
+    await seedChannelHeads(queryClient, scope, channelId, touch);
+}
+/** Record a visit on a saved head that a hover read without touching. */
+export async function touchChannelHead(
   queryClient: QueryClient,
   channelId: string,
 ): Promise<void> {
   const scope = cacheScopes.get(queryClient);
-  if (scope && !queryClient.getQueryData(channelMessagesKey(channelId)))
-    await seedChannelHeads(queryClient, scope, channelId);
+  if (!scope || !offlineCacheEnabled()) return;
+  await loadChannelHeadCache(scope, 1, channelId).catch((error) =>
+    console.warn("Offline head visit failed", error),
+  );
 }
 async function seedChannelHeads(
   queryClient: QueryClient,
   scope: ChannelHeadScope,
   channelId?: string,
+  touch = true,
 ): Promise<void> {
   if (!isChannelHeadCacheEnabled()) return;
   cacheScopes.set(queryClient, scope);
+  // A hover reads without touching, visited channel or not (a hover never
+  // persists). Marked before the load: the visit that follows, including a
+  // click during this load, owes and gives the row its touch.
+  if (!touch && channelId) markChannelHeadUntouched(queryClient, channelId);
   const entries = await loadChannelHeadCache(
     scope,
     channelId ? 1 : 12,
     channelId,
+    { touch },
   );
   if (cacheScopes.get(queryClient) !== scope) return;
   const hydrated = hydratedChannels.get(queryClient) ?? new Set<string>();

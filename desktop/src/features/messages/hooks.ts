@@ -2,7 +2,19 @@ import { filterOutgoingLinkPreviewTags } from "@/shared/lib/linkPreviewSnapshot"
 import { offlineNeedsConnection } from "@/shared/api/offlineConnection";
 import { OfflineReadUnavailableError } from "@/shared/api/offlineRead";
 import { offlineConnectionEpoch } from "@/shared/api/offlineConnection";
-import { hydrateChannelHeadForNavigation } from "./lib/channelHeadCache";
+import {
+  hydrateChannelHeadForNavigation,
+  touchChannelHead,
+} from "./lib/channelHeadCache";
+import {
+  CHANNEL_MESSAGES_STALE_MS,
+  markChannelTimelineAuthoritative,
+} from "./lib/channelTimelineAuthority";
+import {
+  isChannelWindowLatestIntent,
+  markChannelWindowIntentOnly,
+  recordChannelVisit,
+} from "./lib/intentOnlyChannelWindows";
 import { offlineCacheEnabled } from "@/shared/api/offlineCache";
 import { useContext } from "react";
 import { OutboxContext } from "./outbox/OutboxProvider";
@@ -10,6 +22,7 @@ import { enqueueOutbox } from "./outbox/runtime";
 import { getRelayHttpUrl } from "@/shared/api/tauri";
 import { useEffect, useEffectEvent } from "react";
 import {
+  onlineManager,
   type QueryClient,
   useMutation,
   useQuery,
@@ -295,6 +308,7 @@ export function reconcileFetchedChannelWindow(
   previousMessages: RelayEvent[],
   signal: AbortSignal,
   offlineEpoch = offlineConnectionEpoch(),
+  { persist = true }: { persist?: boolean } = {},
 ): RelayEvent[] {
   // Tauri invokes cannot be canceled after dispatch. A replacement refetch can
   // therefore win while this older request is still in flight. Never let that
@@ -306,12 +320,18 @@ export function reconcileFetchedChannelWindow(
     queryClient.getQueryData<ChannelWindowStore>(windowKey) ??
     emptyChannelWindowStore();
   const next = replaceNewestChannelWindow(current, page);
+  // Flag before the write: the offline persister reacts to it.
+  markChannelWindowIntentOnly(queryClient, channelId, !persist, {
+    saveOwed: offlineCacheEnabled(),
+  });
   queryClient.setQueryData(windowKey, next);
   if (offlineCacheEnabled()) {
     queryClient.setQueryData(["offline-snapshot", channelId], null);
     queryClient.setQueryData(["offline-live", channelId], offlineEpoch);
   }
-  const scope = channelHeadCacheScope(queryClient);
+  // Persisting a head marks the channel visited (boot hydration order and
+  // the head-cache cap), so only an actual visit persists, never intent.
+  const scope = persist ? channelHeadCacheScope(queryClient) : null;
   if (scope) {
     const capturedAt = Date.now();
     void storeChannelHeadCache(scope, channelId, events)
@@ -328,21 +348,32 @@ export function reconcileFetchedChannelWindow(
   return reconcileChannelWindowMessages(next, previousMessages);
 }
 
-export function useChannelMessagesQuery(channel: Channel | null) {
-  const queryClient = useQueryClient();
+const CHANNEL_MESSAGES_GC_MS = 60 * 60 * 1_000;
+
+/**
+ * The channel timeline query, shared by the mounted channel and by sidebar
+ * prefetch (hover / keyboard focus), so a prefetched window is exactly the
+ * cache entry the channel screen reads on click.
+ */
+export function channelMessagesQueryOptions(
+  queryClient: QueryClient,
+  channel: Channel | null,
+  { persist = true }: { persist?: boolean } = {},
+) {
   const queryKey = channelMessagesKey(channel?.id ?? "none");
-  return useQuery({
-    enabled: channel !== null && channel.channelType !== "forum",
+  return {
     queryKey,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       if (!channel) throw new Error("No channel selected.");
       // Persisted heads seed asynchronously; wait for that seed so a channel
       // opened during boot takes the hydrated path instead of racing it with
       // a cold relay fetch.
       await channelHeadHydration(queryClient);
       if (offlineCacheEnabled())
-        await hydrateChannelHeadForNavigation(queryClient, channel.id).catch(
-          (error) => console.warn("Offline head hydration failed", error),
+        await hydrateChannelHeadForNavigation(queryClient, channel.id, {
+          touch: persist,
+        }).catch((error) =>
+          console.warn("Offline head hydration failed", error),
         );
       if (consumeHydratedChannel(queryClient, channel.id)) {
         return queryClient.getQueryData<RelayEvent[]>(queryKey) ?? [];
@@ -356,18 +387,108 @@ export function useChannelMessagesQuery(channel: Channel | null) {
         null,
         offlineCacheEnabled() ? 100 : 50,
       );
-      return reconcileFetchedChannelWindow(
+      const messages = reconcileFetchedChannelWindow(
         queryClient,
         channel.id,
         events,
         previousMessages,
         signal,
         offlineEpoch,
+        // Decided when the window lands: a channel opened while its intent
+        // prefetch was in flight shares that fetch, and is now a visit.
+        {
+          persist:
+            persist ||
+            (queryClient
+              .getQueryCache()
+              .find({ queryKey, exact: true })
+              ?.getObserversCount() ?? 0) > 0,
+        },
       );
+      markChannelTimelineAuthoritative(queryClient, channel.id);
+      return messages;
     },
-    staleTime: 5 * 60 * 1_000,
-    gcTime: 60 * 60 * 1_000,
+    staleTime: CHANNEL_MESSAGES_STALE_MS,
+    gcTime: CHANNEL_MESSAGES_GC_MS,
+  };
+}
+
+export function useChannelMessagesQuery(channel: Channel | null) {
+  const queryClient = useQueryClient();
+  const visitedId =
+    channel && channel.channelType !== "forum" ? channel.id : null;
+  // Opening the channel is the visit, whether or not a refetch follows
+  // (fresh after a hover, offline, failed): its window is visit data, and a
+  // saved head a hover read untouched gets its touch.
+  useEffect(() => {
+    if (visitedId && recordChannelVisit(queryClient, visitedId))
+      void touchChannelHead(queryClient, visitedId);
+  }, [queryClient, visitedId]);
+  const query = useQuery({
+    ...channelMessagesQueryOptions(queryClient, channel),
+    enabled: channel !== null && channel.channelType !== "forum",
   });
+  // A hover never persists, so a visit over a window whose latest write was
+  // an intent prefetch refetches it: the visit's own landing persists a fresh
+  // head (native head cache, and the offline persister when on). The cached
+  // rows stay on screen meanwhile. Declared after useQuery so its observer is
+  // subscribed and the refetch counts as a visit. A fetch already in flight
+  // (a joined prefetch) lands as the visit itself.
+  useEffect(() => {
+    if (!visitedId || !isChannelWindowLatestIntent(queryClient, visitedId))
+      return;
+    if (!onlineManager.isOnline() || offlineNeedsConnection()) return;
+    const queryKey = channelMessagesKey(visitedId);
+    if (queryClient.getQueryState(queryKey)?.fetchStatus === "fetching") return;
+    void queryClient
+      .invalidateQueries(
+        { queryKey, exact: true, refetchType: "active" },
+        { cancelRefetch: false },
+      )
+      .catch(() => {});
+  }, [queryClient, visitedId]);
+  return query;
+}
+
+/** Intent prefetches in flight at once per client; more waits for a click. */
+const MAX_INTENT_PREFETCHES = 2;
+const intentPrefetchesInFlight = new WeakMap<QueryClient, number>();
+
+/**
+ * Warm a channel's timeline before it is opened. No-op while its cache is
+ * fresh (staleTime), so resting on a just-visited row costs nothing; React
+ * Query dedupes against an in-flight fetch. Skipped while offline (a paused
+ * fetch would hold its slot) and beyond MAX_INTENT_PREFETCHES. Never throws.
+ *
+ * Never touches a channel that is being read (its query has observers): a
+ * stale refetch there would replace the scrolled-back pages with the newest
+ * window. The window it fetches is not persisted; the visit itself persists.
+ */
+export function prefetchChannelMessages(
+  queryClient: QueryClient,
+  channel: Channel,
+) {
+  if (channel.channelType === "forum") return;
+  if (!onlineManager.isOnline()) return;
+  const observed = queryClient
+    .getQueryCache()
+    .find({ queryKey: channelMessagesKey(channel.id), exact: true })
+    ?.getObserversCount();
+  if (observed) return;
+  const inFlight = intentPrefetchesInFlight.get(queryClient) ?? 0;
+  if (inFlight >= MAX_INTENT_PREFETCHES) return;
+  intentPrefetchesInFlight.set(queryClient, inFlight + 1);
+  void queryClient
+    .prefetchQuery(
+      channelMessagesQueryOptions(queryClient, channel, { persist: false }),
+    )
+    .catch(() => {})
+    .finally(() => {
+      intentPrefetchesInFlight.set(
+        queryClient,
+        (intentPrefetchesInFlight.get(queryClient) ?? 1) - 1,
+      );
+    });
 }
 
 export function useChannelSubscription(channel: Channel | null) {

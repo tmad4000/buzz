@@ -197,6 +197,12 @@ export default defineConfig({
         "**/agent-numeric-tuning.spec.ts",
         "**/needs-restart-screenshots.spec.ts",
         "**/team-catalog-screenshots.spec.ts",
+        "**/channel-switch-instant.spec.ts",
+        // 12.3/12.2 dists come from BUZZ_COMPAT_DIST_123/_122; without them
+        // the cross-release steps skip and the 12.4-only steps still run.
+        "**/compat-upgrade-boot-hydration.spec.ts",
+        "**/compat-rollback.spec.ts",
+        "**/compat-visit-after-hover-head.spec.ts",
       ],
       use: {
         ...devices["Desktop Chrome"],

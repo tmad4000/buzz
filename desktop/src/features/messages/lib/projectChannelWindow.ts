@@ -7,7 +7,10 @@ import {
   type ChannelWindowStore,
 } from "./channelWindowStore";
 import { reconcileChannelWindowMessages } from "./channelWindowReconciliation";
-import { channelHeadHydration } from "./channelHeadCache";
+import {
+  channelHeadHydration,
+  consumeHydratedChannel,
+} from "./channelHeadCache";
 
 /** Keep the rendered timeline cache aligned with its authoritative window. */
 export function projectChannelWindowMessages(
@@ -45,6 +48,10 @@ export async function refreshChannelWindowMessages(
   if (seeded) {
     await query.promise?.catch(() => {});
   }
+  // A seed no fetch has consumed yet (a live merge already stamped the
+  // query, so it never refetched on mount) must not answer this refresh
+  // with the snapshot: the refresh is the relay confirmation.
+  consumeHydratedChannel(queryClient, channelId);
   await queryClient.invalidateQueries(
     { queryKey, exact: true, refetchType: "active" },
     { cancelRefetch: !seeded, throwOnError: true },

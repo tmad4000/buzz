@@ -1,5 +1,12 @@
 import { offlineProfileLabels } from "./offlineProfileLabels";
 import { offlineHeadSnapshot } from "./offlineHeadSnapshot";
+import {
+  isChannelVisitSaveOwed,
+  isChannelVisitUnsaved,
+  isChannelWindowLatestIntent,
+  markChannelVisitSaveOwed,
+  markChannelVisitSaved,
+} from "./intentOnlyChannelWindows";
 import type { ChannelWindowStore } from "./channelWindowStore";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -59,6 +66,17 @@ export function persistOfflineQueries(
       .getQueryCache()
       .find({ queryKey: ["channel-messages", channelId], exact: true })
       ?.getObserversCount();
+    // A hover never persists (a saved head marks the channel visited and
+    // shapes boot hydration), even over a channel visited earlier: skip an
+    // unobserved window whose latest write was an intent prefetch. A visit's
+    // own save that is still owed goes ahead; once on screen it is visit data.
+    if (
+      !active &&
+      isChannelWindowLatestIntent(client, channelId) &&
+      !isChannelVisitSaveOwed(client, channelId)
+    )
+      return;
+    markChannelVisitSaved(client, channelId);
     const events = offlineHeadSnapshot(store, channelId, active ? 100 : 50);
     const capturedAt = Date.now();
     if (events)
@@ -70,26 +88,44 @@ export function persistOfflineQueries(
         })
         .catch((error) => console.warn("Offline head write failed", error));
   };
-  const unsubscribe = client.getQueryCache().subscribe((event) => {
+  const scheduleFlush = (channelId: string) => {
+    // Scheduled while on screen (a fetch, live rows, the open itself): that
+    // save is the visit's, so leaving within the debounce keeps it.
     if (
-      !offlineCacheEnabled() ||
-      event.type !== "updated" ||
-      event.action.type !== "success"
+      client
+        .getQueryCache()
+        .find({ queryKey: ["channel-messages", channelId], exact: true })
+        ?.getObserversCount()
     )
+      markChannelVisitSaveOwed(client, channelId);
+    if (timers.has(channelId)) clearTimeout(timers.get(channelId));
+    timers.set(
+      channelId,
+      setTimeout(() => {
+        timers.delete(channelId);
+        flush(channelId);
+      }, 2000),
+    );
+  };
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (!offlineCacheEnabled()) return;
+    // Opening a channel whose window an intent prefetch already holds saves
+    // it even when no refetch follows (fresh, failed, offline).
+    if (
+      event.type === "observerAdded" &&
+      event.query.queryKey[0] === "channel-messages" &&
+      typeof event.query.queryKey[1] === "string" &&
+      isChannelVisitUnsaved(client, event.query.queryKey[1])
+    ) {
+      scheduleFlush(event.query.queryKey[1]);
       return;
+    }
+    if (event.type !== "updated" || event.action.type !== "success") return;
     if (
       event.query.queryKey[0] === "channel-window" &&
       typeof event.query.queryKey[1] === "string"
     ) {
-      const channelId = event.query.queryKey[1];
-      if (timers.has(channelId)) clearTimeout(timers.get(channelId));
-      timers.set(
-        channelId,
-        setTimeout(() => {
-          timers.delete(channelId);
-          flush(channelId);
-        }, 2000),
-      );
+      scheduleFlush(event.query.queryKey[1]);
       return;
     }
     if (event.query.queryKey[0] === "users-batch" && !event.action.manual) {

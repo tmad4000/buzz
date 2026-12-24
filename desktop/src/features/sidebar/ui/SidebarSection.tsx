@@ -25,6 +25,7 @@ import {
 } from "@/features/profile/ui/ProfileAvatarWithStatus";
 import type { ChannelSection } from "@/features/sidebar/lib/useChannelSections";
 import type { Channel, PresenceStatus } from "@/shared/api/types";
+import { useChannelPrefetchIntent } from "@/features/messages/useChannelPrefetchIntent";
 import { cn } from "@/shared/lib/cn";
 import { useNow } from "@/shared/lib/useNow";
 import {
@@ -322,6 +323,7 @@ export function ChannelMenuButton({
       ? dmParticipants[0].pubkey
       : undefined;
   const resolvedLabel = label ?? channel.name;
+  const prefetchIntent = useChannelPrefetchIntent(channel);
   const ephemeralDisplay = getEphemeralChannelDisplay(channel);
   const {
     hasSidebarUnreadProjections,
@@ -375,6 +377,7 @@ export function ChannelMenuButton({
       data-testid={`channel-${channel.name}`}
       isActive={isActive}
       onClick={() => onSelectChannel(channel.id)}
+      {...prefetchIntent}
       tooltip={resolvedLabel}
       type="button"
     >

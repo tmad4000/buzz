@@ -63,7 +63,7 @@ import { DeleteMessageConfirmDialog } from "@/features/messages/ui/DeleteMessage
 import {
   isThreadReply,
 } from "@/features/messages/lib/threading";
-import { hasPersistedHydratedChannel } from "@/features/messages/lib/channelHeadCache";
+import { hasPaintableChannelTimeline } from "@/features/messages/lib/channelTimelineAuthority";
 import { resolveTimelineQueryLoadingState } from "@/features/messages/lib/timelineLoadingState";
 import { useFetchOlderMessages } from "@/features/messages/useFetchOlderMessages";
 import { useIndependentThreadPanel } from "@/features/messages/useIndependentThreadPanel";
@@ -664,7 +664,7 @@ export function ChannelScreen({
         isError: messagesQuery.isError,
       },
       activeChannelId !== null &&
-        hasPersistedHydratedChannel(queryClient, activeChannelId),
+        hasPaintableChannelTimeline(queryClient, activeChannelId),
     );
   settledChannelIdRef.current = settledChannelId;
   const { welcomeKickoffStage, welcomeKickoffSettingUp } =

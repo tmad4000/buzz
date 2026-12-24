@@ -17,6 +17,7 @@ export function loadChannelHeadCache(
   scope: ChannelHeadScope,
   limit = 12,
   channelId?: string,
+  { touch = true }: { touch?: boolean } = {},
 ): Promise<ChannelHeadEntry[]> {
   if (!offlineCacheEnabled())
     return invokeTauri<ChannelHeadEntry[]>("channel_head_cache_load", {
@@ -25,14 +26,15 @@ export function loadChannelHeadCache(
     }).then((rows) =>
       channelId ? rows.filter((row) => row.channelId === channelId) : rows,
     );
-  return loadOffline<RelayEvent[]>(scope, "head", channelId, limit).then(
-    (rows) =>
-      rows.slice(0, limit).map((row) => ({
-        channelId: row.id,
-        events: row.payload,
-        savedAt: row.savedAt,
-        lastVisitedAt: row.savedAt,
-      })),
+  return loadOffline<RelayEvent[]>(scope, "head", channelId, limit, {
+    touch,
+  }).then((rows) =>
+    rows.slice(0, limit).map((row) => ({
+      channelId: row.id,
+      events: row.payload,
+      savedAt: row.savedAt,
+      lastVisitedAt: row.savedAt,
+    })),
   );
 }
 export function storeChannelHeadCache(

@@ -472,6 +472,8 @@ export async function loadOffline<T>(
   kind: OfflineKind,
   id?: string | readonly string[],
   limit: number = offlineCaps[kind][0],
+  /** `false` reads without recording a visit (intent prefetch). */
+  { touch = true }: { touch?: boolean } = {},
 ): Promise<Array<{ id: string; payload: T; savedAt: number }>> {
   if (!offlineCacheEnabled() || logoutInProgress) return [];
   const key = offlineScopeKey(scope);
@@ -555,12 +557,13 @@ export async function loadOffline<T>(
           payload: value.payload,
           savedAt: row.savedAt,
         });
-        await offlineAdapter().put({
-          ...row,
-          cacheEpoch: storeEpoch,
-          touch: true,
-          lastVisitedAt: Date.now(),
-        });
+        if (touch)
+          await offlineAdapter().put({
+            ...row,
+            cacheEpoch: storeEpoch,
+            touch: true,
+            lastVisitedAt: Date.now(),
+          });
       }
     } catch {
       /* Corrupt/wrong-identity rows are disposable snapshots, never live data. */
