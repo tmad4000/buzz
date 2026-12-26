@@ -259,3 +259,39 @@ test("compensation with scrollTop moved but the row held is not re-captured or m
     await cleanup();
   }
 });
+
+test("a late prepend scroll keeps the original reading row through remeasurement", async () => {
+  const {
+    cleanup,
+    correctionWithoutScrollEvent,
+    geometry,
+    moveWithoutEvent,
+    scrollEventNow,
+    scroller,
+  } = await mountHovered(1000);
+  try {
+    // Leave the pointer outside. The first visible message owns the position.
+    scroller.dispatchEvent(new Event("pointerleave"));
+    geometry.heldY += 400;
+    moveWithoutEvent(1400);
+    const older = scroller.querySelector('[data-message-id="root"]');
+    older.getBoundingClientRect = () => {
+      const top = VIEW_TOP + 1391 - scroller.scrollTop;
+      return { top, bottom: top + 48 };
+    };
+    await correctionWithoutScrollEvent();
+    await scrollEventNow();
+    // The estimate put a new row 9px above the viewport. A second pass
+    // changes the space between that row and the original message by 96px.
+    geometry.heldY += 96;
+    await correctionWithoutScrollEvent();
+    assert.equal(scroller.scrollTop, 1496);
+    // A subsequent independent scroll must still move the viewport.
+    moveWithoutEvent(1200);
+    await scrollEventNow();
+    await correctionWithoutScrollEvent();
+    assert.equal(scroller.scrollTop, 1200);
+  } finally {
+    await cleanup();
+  }
+});

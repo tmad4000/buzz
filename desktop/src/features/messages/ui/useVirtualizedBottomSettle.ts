@@ -469,6 +469,16 @@ export function useVirtualizedBottomSettle(
         return;
       }
       if (!bottomIntentRef.current && !hasReadingInteraction(scroller)) {
+        // Virtua can compensate a prepend before the scroll event arrives.
+        // If restoration already accepted that offset, keep the original row:
+        // a newly inserted row above it may still change height as it measures.
+        const anchor = anchorRef.current;
+        if (
+          anchor?.scrollTop === scroller.scrollTop &&
+          scroller.contains(anchor.row) &&
+          !isNearVirtualizedBottom(scroller)
+        )
+          return;
         anchorRef.current = captureVirtualizedReadingAnchor(scroller);
         resumeIfIdleAtBottom();
       }
