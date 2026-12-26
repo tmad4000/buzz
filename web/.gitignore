@@ -10,3 +10,4 @@ dist-ssr
 *.local
 playwright-report
 test-results
+# CI baseline marker: selects this area's jobs on the unchanged 12.4 source. Do not merge.

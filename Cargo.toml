@@ -195,3 +195,4 @@ aws-creds = { git = "https://github.com/tlongwell-block/rust-s3", rev = "c9fce36
 # resolves even though Buzz only enables PostgreSQL. Pin the merged upstream
 # compatibility fix until it is released: https://github.com/transact-rs/sqlx/pull/4402
 sqlx-sqlite = { git = "https://github.com/launchbadge/sqlx", rev = "94aafe3a68884d923b0798a767c8d7f6cfda89d2" }
+# CI baseline marker: selects this area's jobs on the unchanged 12.4 source. Do not merge.
