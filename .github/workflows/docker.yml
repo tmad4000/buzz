@@ -85,6 +85,8 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.platform }})
+    # Our fork publishes no images, and its token cannot write to block's registry.
+    if: github.repository == 'block/buzz'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -494,6 +496,8 @@ jobs:
 
   push-gateway-build:
     name: Build public push gateway (${{ matrix.platform }})
+    # Our fork publishes no images, and its token cannot write to block's registry.
+    if: github.repository == 'block/buzz'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:

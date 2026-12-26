@@ -34,6 +34,7 @@ after(() => dom.window.close());
 let React;
 let render;
 let act;
+let within;
 let UserAvatar;
 let fallbackClass;
 let AGENT_FALLBACK_CLASS;
@@ -42,7 +43,7 @@ let AgentNameLabel;
 
 before(async () => {
   React = (await import("react")).default;
-  ({ render, act } = await import("@testing-library/react"));
+  ({ render, act, within } = await import("@testing-library/react"));
   ({ UserAvatar, fallbackClass, AGENT_FALLBACK_CLASS } = await import(
     "./UserAvatar.tsx"
   ));
@@ -98,7 +99,8 @@ test("UserAvatar agent renders a squircle with the agent fill", async () => {
   const root = container.querySelector('[data-testid="a"]');
   assert.equal(root.getAttribute("data-avatar-agent"), "true");
   assert.equal(root.getAttribute("data-avatar-shape"), "squircle");
-  const fallback = container.querySelector('[data-testid="a-fallback"]');
+  // A zero delay still shows the fallback from a timer, after render returns.
+  const fallback = await within(container).findByTestId("a-fallback");
   assert.match(fallback.className, /\bbg-agent-avatar\b/);
   assert.match(fallback.className, /\btext-agent-avatar-foreground\b/);
   assert.equal(fallback.textContent, "C");
@@ -116,7 +118,8 @@ test("UserAvatar person keeps a circle without the agent fill", async () => {
   const root = container.querySelector('[data-testid="p"]');
   assert.equal(root.hasAttribute("data-avatar-agent"), false);
   assert.equal(root.getAttribute("data-avatar-shape"), "circle");
-  const fallback = container.querySelector('[data-testid="p-fallback"]');
+  // A zero delay still shows the fallback from a timer, after render returns.
+  const fallback = await within(container).findByTestId("p-fallback");
   assert.doesNotMatch(fallback.className, /agent-avatar/);
 });
 

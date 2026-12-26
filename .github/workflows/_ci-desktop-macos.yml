@@ -89,8 +89,13 @@ jobs:
         with:
           path: ${{ github.workspace }}/.cache/mesh-llama
           key: mesh-llama-${{ runner.os }}-metal-${{ steps.mesh_rev.outputs.rev }}
+      # This fork's tauri.conf.json carries an updater public key, so a plain
+      # build demands TAURI_SIGNING_PRIVATE_KEY and fails after bundling. CI must
+      # not hold that key; release.yml signs updates. Same override as the canaries.
       - name: Build Tauri app
-        run: cd desktop && pnpm tauri build
+        run: >-
+          cd desktop && pnpm tauri build
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
         env:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
           MACOSX_DEPLOYMENT_TARGET: "10.15"
@@ -103,7 +108,7 @@ jobs:
     name: Results
     if: ${{ always() }}
     needs: [desktop-build-macos]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     outputs:

@@ -297,7 +297,7 @@ mod tests {
             );
             assert_eq!(summary["tag"]["omitted_fields"], 9989);
         }
-        assert!(record.to_string().len() + 1 <= MAX_REJECTION_LOG_BYTES);
+        assert!(record.to_string().len() < MAX_REJECTION_LOG_BYTES);
         assert!(
             diagnostic(event.tags.iter().next().unwrap().as_slice())
                 .to_string()
