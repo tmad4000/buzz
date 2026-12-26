@@ -47,6 +47,7 @@ type ChannelScreenHeaderProps = {
   chromeWrapperRef?: React.Ref<HTMLDivElement>;
   currentPubkey?: string;
   headerEndActions?: React.ReactNode;
+  presentationSwitch?: React.ReactNode;
   isAddBotOpen?: boolean;
   isJoining?: boolean;
   showHeaderContent?: boolean;
@@ -68,6 +69,7 @@ export function ChannelScreenHeader({
   chromeWrapperRef,
   currentPubkey,
   headerEndActions,
+  presentationSwitch,
   isAddBotOpen,
   isJoining = false,
   onAddBotOpenChange,
@@ -170,11 +172,16 @@ export function ChannelScreenHeader({
       chromeWrapperRef={chromeWrapperRef}
       actions={actions}
       secondaryActions={
-        initiator ? (
-          <InitiatorFilterControl
-            value={initiator.filter}
-            onChange={initiator.setFilter}
-          />
+        initiator || presentationSwitch ? (
+          <>
+            {initiator ? (
+              <InitiatorFilterControl
+                value={initiator.filter}
+                onChange={initiator.setFilter}
+              />
+            ) : null}
+            {presentationSwitch}
+          </>
         ) : undefined
       }
       footer={

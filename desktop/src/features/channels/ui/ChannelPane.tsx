@@ -98,7 +98,6 @@ export const ChannelPane = React.memo(function ChannelPane({
   fetchOlder,
   header,
   resultsContent,
-  resultsSwitch,
   idleAuxiliaryPanel = null,
   idleAuxiliaryHeaderActions,
   idleAuxiliaryOverridesThread = false,
@@ -722,16 +721,6 @@ export const ChannelPane = React.memo(function ChannelPane({
           }
         >
           {isHuddleTranscript ? null : header}
-          {resultsSwitch ? (
-            <div
-              className={cn(
-                "relative z-30 flex shrink-0 flex-wrap items-center px-5 pb-2",
-                !isHuddleTranscript && channelChrome.top,
-              )}
-            >
-              {resultsSwitch}
-            </div>
-          ) : null}
           {!resultsContent && !showThreads && huddleThreadRepliesError ? (
             <div className="px-5 pt-3">
               <ThreadRepliesErrorCard onRetry={onRetryHuddleThreadReplies} />
@@ -748,7 +737,12 @@ export const ChannelPane = React.memo(function ChannelPane({
           ) : null}
           <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
             {resultsContent ? (
-              <div className="flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]">
+              <div
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]",
+                  channelChrome.contentPadding,
+                )}
+              >
                 {resultsContent}
               </div>
             ) : null}

@@ -4908,3 +4908,58 @@ test("action bar stays within the timeline when the thread panel is open", async
     timelineBox.x + timelineBox.width + 1,
   );
 });
+
+test("the channel view selector leaves Reply and the first result unobstructed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 740 });
+  await page.goto("/");
+  await page.waitForFunction(
+    () => typeof window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__ === "function",
+  );
+  await page.evaluate(() => {
+    const start = Math.floor(Date.now() / 1000) - 32;
+    for (let i = 0; i < 32; i++) {
+      window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__?.({
+        channelName: "general",
+        createdAt: start + i,
+        content: `Selector check ${i}`,
+      });
+    }
+  });
+  await page.getByTestId("channel-general").click();
+  const view = page.getByRole("combobox", { name: "Channel view" });
+  const header = page.getByTestId("chat-header");
+  await view.selectOption("results");
+  const results = page.getByRole("region", { name: "Results" });
+  await expect(results).toBeVisible();
+  const bottom = () => header.evaluate((h) => h.getBoundingClientRect().bottom);
+  await expect
+    .poll(async () => {
+      const y = await results.evaluate((r) => r.getBoundingClientRect().top);
+      return y - (await bottom());
+    })
+    .toBeGreaterThanOrEqual(0);
+  await view.selectOption("timeline");
+  const timeline = page.getByTestId("message-timeline");
+  const row = timeline.locator("[data-message-id]").filter({
+    hasText: "Selector check 22",
+  });
+  await row.hover();
+  const reply = row.getByRole("button", { name: "Reply", exact: true });
+  const offset = async () => {
+    const center = await reply.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    return center - (await bottom());
+  };
+  // Place Reply in the first strip immediately below the measured header.
+  await page.mouse.wheel(0, Math.round((await offset()) - 16));
+  await row.hover();
+  await expect
+    .poll(async () => Math.abs((await offset()) - 16))
+    .toBeLessThan(8);
+  await reply.click();
+  await expect(page.getByTestId("message-thread-panel")).toBeVisible();
+});

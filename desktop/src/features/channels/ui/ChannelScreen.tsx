@@ -832,6 +832,7 @@ export function ChannelScreen({
         activeDmHeaderParticipants={activeDmHeaderParticipants}
         activeDmPresenceStatus={activeDmPresenceStatus}
         chromeWrapperRef={channelHeaderChromeRef}
+        presentationSwitch={presentationSwitch}
         currentPubkey={currentPubkey}
         headerEndActions={<>
           <UnseenRepliesButton replies={unseenReplies} currentRoot={effectiveOpenThreadHeadId}
@@ -871,6 +872,7 @@ export function ChannelScreen({
       activeDmHeaderParticipants,
       activeDmPresenceStatus,
       channelHeaderChromeRef,
+      presentationSwitch,
       currentPubkey,
       pageHeaderActions,
       unseenReplies,
@@ -1012,7 +1014,6 @@ export function ChannelScreen({
                   idleAuxiliaryOverridesThread={pageOpen || idleAuxiliaryOverridesThread}
                   idleAuxiliaryPanel={pageOpen ? pagePanel : idleAuxiliaryPanel}
                   idleAuxiliaryTitle={pageOpen ? pageTitle : idleAuxiliaryTitle}
-                  resultsSwitch={presentationSwitch}
                   resultsContent={showResults ? (
                     <ResultsBoard key={resultsScope} cards={results} loading={isTimelineLoading}
                       error={messagesQuery.isError} hasOlder={hasOlderMessages} loadingOlder={isFetchingOlder}
