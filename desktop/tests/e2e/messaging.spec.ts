@@ -18,6 +18,15 @@ async function expectPublished(row: Locator) {
   await expect(row).toHaveAttribute("data-message-id", /^[a-f0-9]{64}$/);
 }
 
+function countPreviewPublications(page: import("@playwright/test").Page) {
+  return page.evaluate(
+    () =>
+      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
+        (entry) => entry.command === "publish_queued_message",
+      ).length,
+  );
+}
+
 async function waitForReadyComposerSnapshots(
   page: import("@playwright/test").Page,
   count = 1,
@@ -1065,14 +1074,8 @@ test("Enter during an in-flight snapshot upload hands off and sends once", async
   const progress = page.getByTestId("composer-upload-progress");
   await expect(progress).toHaveAccessibleName("Preparing link preview");
   await expect(page.getByTestId("composer-upload-cancel")).toHaveText("Skip");
-
-  const sendsDuringUpload = await page.evaluate(
-    () =>
-      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-        (entry) => entry.command === "send_channel_message",
-      ).length,
-  );
-  expect(sendsDuringUpload).toBe(0);
+  await expect(input).toHaveText(previewUrl);
+  expect(await countPreviewPublications(page)).toBe(0);
 
   await expect(input).toHaveText("");
   const row = page.getByTestId("message-row").last();
@@ -1080,13 +1083,7 @@ test("Enter during an in-flight snapshot upload hands off and sends once", async
   await expect(row.locator("[data-link-preview]")).toBeVisible();
   await expect(progress).toHaveCount(0);
   await expectPublished(row);
-  const sends = await page.evaluate(
-    () =>
-      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-        (entry) => entry.command === "send_channel_message",
-      ).length,
-  );
-  expect(sends).toBe(1);
+  await expect.poll(() => countPreviewPublications(page)).toBe(1);
 });
 
 test("async metadata beyond old cutoff still produces preview image", async ({
@@ -1369,18 +1366,15 @@ test("pasting a link and immediately pressing Enter prepares it after submit", a
   // The outbox clears the draft only after it has persisted the send.
   await expect(input).toHaveText(previewUrl);
   await expect(page.getByTestId("composer-upload-cancel")).toHaveText("Skip");
+  await expect(input).toHaveText(previewUrl);
+  expect(await countPreviewPublications(page)).toBe(0);
 
   await expect(input).toHaveText("");
   const row = page.getByTestId("message-row").last();
   await expect(row).toContainText(previewUrl);
   await expect(row.locator("[data-link-preview]")).toBeVisible();
   await expectPublished(row);
-  const calls = await page.evaluate(() =>
-    (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-      (entry) => entry.command === "send_channel_message",
-    ),
-  );
-  expect(calls).toHaveLength(1);
+  await expect.poll(() => countPreviewPublications(page)).toBe(1);
 });
 
 test("a snapshot media upload failure preserves a metadata-only preview", async ({
