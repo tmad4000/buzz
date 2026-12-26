@@ -116,6 +116,12 @@ export function useRoutedMessageEdit({
   );
   const editLatest = React.useCallback(
     (messages: TimelineMessage[], fromThread: boolean) => {
+      // A second press cancels the queued edit. Starting a new wait here
+      // would let a held key keep the request alive after the deadline.
+      if (deferred) {
+        setDeferred(null);
+        return true;
+      }
       const target = findLastOwn(messages);
       if (!target) return false;
       if (!target.pending) return routeEdit(target);
@@ -144,6 +150,7 @@ export function useRoutedMessageEdit({
     [
       activeChannelId,
       currentPubkey,
+      deferred,
       findLastOwn,
       routeEdit,
       threadHeadMessage?.id,

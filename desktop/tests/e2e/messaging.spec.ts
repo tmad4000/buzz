@@ -4888,50 +4888,48 @@ test("action bar stays within the timeline when the thread panel is open", async
   );
 });
 
-for (const typeBeforeAck of [false, true]) {
-  test(
-    typeBeforeAck
-      ? "ArrowUp during publication leaves a new draft alone"
-      : "ArrowUp waits for the exact submitted message during publication",
-    async ({ page }) => {
-      await page.goto("/");
-      await page.getByTestId("channel-general").click();
-      const input = page.getByTestId("message-input");
-      const older = "Earlier accepted message";
-      const latest = "Just sent message";
-      await input.fill(older);
-      await input.press("Enter");
-      const rows = page.getByTestId("message-row");
-      await expect(rows.filter({ hasText: older })).toHaveAttribute(
-        "data-message-id",
-        /^[a-f0-9]{64}$/,
-      );
-      await page.evaluate(() =>
-        window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true),
-      );
-      await input.fill(latest);
-      await input.press("Enter");
-      const pending = rows.filter({ hasText: latest });
-      await expect(pending).toHaveAttribute(
-        "data-message-id",
-        /^outbox-local:/,
-      );
-      await expect(input).toBeFocused();
-      await page.keyboard.press("ArrowUp");
-      await expect(input).toHaveText("");
-      await expect(page.getByTestId("edit-target")).toHaveCount(0);
-      if (typeBeforeAck) await page.keyboard.type("New draft");
-      await page.evaluate(() =>
-        window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false),
-      );
-      await expect(pending).toHaveAttribute(
-        "data-message-id",
-        /^[a-f0-9]{64}$/,
-      );
-      await expect(input).toHaveText(typeBeforeAck ? "New draft" : latest);
-      await expect(page.getByTestId("edit-target")).toHaveCount(
-        typeBeforeAck ? 0 : 1,
-      );
-    },
-  );
+for (const [action, title] of [
+  ["edit", "ArrowUp waits for the exact submitted message during publication"],
+  ["draft", "ArrowUp during publication leaves a new draft alone"],
+  ["cancel", "a second ArrowUp cancels a pending edit"],
+  ["repeat", "holding ArrowUp cannot extend a pending edit"],
+] as const) {
+  test(title, async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("channel-general").click();
+    const input = page.getByTestId("message-input");
+    const older = "Earlier accepted message";
+    const latest = "Just sent message";
+    await input.fill(older);
+    await input.press("Enter");
+    const rows = page.getByTestId("message-row");
+    await expect(rows.filter({ hasText: older })).toHaveAttribute(
+      "data-message-id",
+      /^[a-f0-9]{64}$/,
+    );
+    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true));
+    await input.fill(latest);
+    await input.press("Enter");
+    const pending = rows.filter({ hasText: latest });
+    await expect(pending).toHaveAttribute("data-message-id", /^outbox-local:/);
+    await expect(input).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(input).toHaveText("");
+    await expect(page.getByTestId("edit-target")).toHaveCount(0);
+    if (action === "draft") await page.keyboard.type("New draft");
+    if (action === "cancel") await page.keyboard.press("ArrowUp");
+    if (action === "repeat") {
+      await page.keyboard.down("ArrowUp");
+      await page.keyboard.down("ArrowUp");
+      await page.keyboard.up("ArrowUp");
+    }
+    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false));
+    await expect(pending).toHaveAttribute("data-message-id", /^[a-f0-9]{64}$/);
+    await expect(input).toHaveText(
+      action === "edit" ? latest : action === "draft" ? "New draft" : "",
+    );
+    await expect(page.getByTestId("edit-target")).toHaveCount(
+      action === "edit" ? 1 : 0,
+    );
+  });
 }
