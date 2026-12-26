@@ -129,9 +129,9 @@ export function ChatHeader({
       data-testid="chat-header"
       data-tauri-drag-region
     >
-      <div className="flex h-9 min-w-0 items-center gap-2.5">
+      <div className="@container/header flex h-9 min-w-0 items-center gap-2.5">
         <div className="min-w-0 flex-1">
-          <div className="group/title flex min-w-0 items-center gap-[4px] overflow-hidden">
+          <div className="group/title relative flex min-w-0 items-center gap-[4px] overflow-hidden">
             <div className="flex shrink-0 items-center">
               {leadingContent ?? (
                 <ChannelIcon
@@ -154,7 +154,7 @@ export function ChatHeader({
             {titleAdornment}
             <Button
               aria-label={`Copy channel name: ${title}`}
-              className="h-6 w-6 shrink-0 opacity-0 text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/title:opacity-100"
+              className="@max-[340px]/header:absolute @max-[340px]/header:right-0 @max-[340px]/header:bg-background h-6 w-6 shrink-0 opacity-0 text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/title:opacity-100"
               onClick={() => void handleCopyTitle()}
               size="icon-xs"
               title="Copy channel name"

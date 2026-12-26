@@ -3252,6 +3252,12 @@ test("narrow thread view collapses channel header actions into a menu", async ({
   await expect(page.getByTestId("channel-members-trigger")).toBeHidden();
   await expect(page.getByTestId("channel-management-trigger")).toBeHidden();
 
+  const order = page
+    .getByTestId("chat-header")
+    .getByRole("combobox", { name: "Order" });
+  await expect(order).toBeVisible();
+  await order.click({ trial: true });
+  await expect(order).toHaveValue("threads");
   const menuBox = await menuTrigger.boundingBox();
   const threadPanelBox = await threadPanel.boundingBox();
   if (!menuBox || !threadPanelBox) {
@@ -3690,6 +3696,12 @@ test("editing a broadcast reply from a thread returns to the main composer", asy
   await expect(mainInput).toBeFocused();
 });
 
+// The outbox projects text before the relay supplies the message ID that
+// thread actions and deep links require.
+async function expectActionableRow(row: Locator) {
+  await expect(row).toHaveAttribute("data-message-id", /^[a-f0-9]{64}$/);
+}
+
 test("editing a live thread reply uses and focuses the thread composer", async ({
   page,
 }) => {
@@ -3707,6 +3719,8 @@ test("editing a live thread reply uses and focuses the thread composer", async (
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -3718,6 +3732,7 @@ test("editing a live thread reply uses and focuses the thread composer", async (
   await threadInput.press("Enter");
   const threadReply = threadPanel.getByTestId("message-row").last();
   await expect(threadReply).toContainText(reply);
+  await expectActionableRow(threadReply);
   await threadReply.hover();
   await threadReply.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
@@ -3742,6 +3757,8 @@ test("editing a thread root in single-panel view returns to the main composer", 
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -3780,6 +3797,8 @@ test("editing a thread root in focus mode dismisses the drawer before focusing t
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -3817,6 +3836,8 @@ test("focus mode preserves an active reply edit, then Escape makes root editing 
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -3831,6 +3852,7 @@ test("focus mode preserves an active reply edit, then Escape makes root editing 
     .filter({ hasText: reply })
     .last();
   await expect(threadReply).toContainText(reply);
+  await expectActionableRow(threadReply);
   const threadReplyId = await threadReply.getAttribute("data-message-id");
   expect(threadReplyId).not.toBeNull();
   await threadReply.hover();
@@ -3912,6 +3934,8 @@ test("ArrowUp routes a narrow thread root without consuming into a hidden compos
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -3950,6 +3974,7 @@ test("closing a thread while editing a reply preserves the typed edit", async ({
   await expect(timelineRoot).toContainText(root);
   await waitForAnimations(page);
   // Hover auto-scrolls and re-resolves the row if rendering replaces it.
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot.getByRole("button", { name: "Reply" }).click();
 
@@ -3959,6 +3984,7 @@ test("closing a thread while editing a reply preserves the typed edit", async ({
   await threadInput.press("Enter");
   const threadReply = threadPanel.getByTestId("message-row").last();
   await expect(threadReply).toContainText(reply);
+  await expectActionableRow(threadReply);
   await threadReply.hover();
   await threadReply.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
@@ -3992,6 +4018,8 @@ test("main ArrowUp ignores closed-thread replies and edits the visible timeline 
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expect(timelineRoot).toContainText(root);
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot
     .getByRole("button", { name: "Reply" })
@@ -4040,6 +4068,7 @@ test("main ArrowUp refuses to replace a dirty thread edit", async ({
   await expect(timelineRoot).toContainText(root);
   await waitForAnimations(page);
   // Hover auto-scrolls and re-resolves the row if rendering replaces it.
+  await expectActionableRow(timelineRoot);
   await timelineRoot.hover();
   await timelineRoot.getByRole("button", { name: "Reply" }).click();
 
@@ -4049,6 +4078,7 @@ test("main ArrowUp refuses to replace a dirty thread edit", async ({
   await threadInput.press("Enter");
   const threadReply = threadPanel.getByTestId("message-row").last();
   await expect(threadReply).toContainText(reply);
+  await expectActionableRow(threadReply);
   await threadReply.hover();
   await threadReply.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
@@ -4138,6 +4168,7 @@ test("a refused message deep link retries after the thread edit is canceled", as
     .getByTestId("message-row")
     .filter({ hasText: destinationRoot })
     .last();
+  await expectActionableRow(destination);
   const destinationId = await destination.getAttribute("data-message-id");
   expect(destinationId).not.toBeNull();
   await mainInput.fill(
@@ -4158,6 +4189,7 @@ test("a refused message deep link retries after the thread edit is canceled", as
     .getByTestId("message-row")
     .filter({ hasText: sourceRoot })
     .last();
+  await expectActionableRow(source);
   await source.hover();
   await source.getByRole("button", { name: "Reply" }).click();
   const threadPanel = page.getByTestId("message-thread-panel");
@@ -4168,6 +4200,7 @@ test("a refused message deep link retries after the thread edit is canceled", as
     .getByTestId("message-row")
     .filter({ hasText: reply })
     .last();
+  await expectActionableRow(threadReply);
   await threadReply.hover();
   await threadReply.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
@@ -4202,7 +4235,15 @@ test("a refused message deep link retries after the thread edit is canceled", as
     destinationRoot,
   );
   await expect(routedDestination).toBeVisible();
-  await expect(routedDestination).toHaveClass(/route-target-highlight-fade/);
+  // A thread summary paints the highlight on its wrapper so it also
+  // covers the summary. A standalone row paints its own highlight.
+  await expect
+    .poll(() =>
+      routedDestination.evaluate((row) =>
+        Boolean(row.closest('[class*="route-target-highlight-fade"]')),
+      ),
+    )
+    .toBe(true);
 });
 
 test("a refused sent-from-thread link preserves the edit and retries after cancel", async ({

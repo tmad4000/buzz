@@ -152,7 +152,7 @@ export function ChannelScreenHeader({
               channelId={activeChannel.id}
               compact={actionsVariant === "compact"}
             />
-            <ChannelOrderSetting />
+            <ChannelOrderSetting compact={actionsVariant === "compact"} />
           </>
         ) : null}
         {terminalButton}

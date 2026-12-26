@@ -722,7 +722,12 @@ export const ChannelPane = React.memo(function ChannelPane({
         >
           {isHuddleTranscript ? null : header}
           {resultsSwitch ? (
-            <div className="relative z-30 flex shrink-0 flex-wrap items-center px-5 pb-2">
+            <div
+              className={cn(
+                "relative z-30 flex shrink-0 flex-wrap items-center px-5 pb-2",
+                !isHuddleTranscript && channelChrome.top,
+              )}
+            >
               {resultsSwitch}
             </div>
           ) : null}

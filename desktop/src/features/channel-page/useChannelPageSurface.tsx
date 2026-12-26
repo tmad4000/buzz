@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import type { PageLeaveGuard, PageLeaveGuardRegistrar } from "./pageLeaveGuard";
 import * as React from "react";
 import type { Channel } from "@/shared/api/types";
@@ -89,13 +90,20 @@ export function useChannelPageSurface(
         {channel?.isMember ? (
           <Button
             size="sm"
+            aria-label="Page"
+            title={fullPageOpen ? "Close channel page" : "Open channel page"}
+            className="@max-[340px]/header:size-8 @max-[340px]/header:px-0"
             variant={fullPageOpen ? "secondary" : "outline"}
             onClick={() => {
               if (fullPageOpen) closePage();
               else setSelection({ channelId: channel.id });
             }}
           >
-            Page
+            <FileText
+              className="hidden @max-[340px]/header:block"
+              aria-hidden="true"
+            />
+            <span className="@max-[340px]/header:hidden">Page</span>
           </Button>
         ) : null}
         {endActions}

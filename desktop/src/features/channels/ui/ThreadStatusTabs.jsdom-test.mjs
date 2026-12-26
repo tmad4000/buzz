@@ -65,5 +65,7 @@ test("compact mode drops the prefix so the header row does not grow", async () =
   await render({ channelId: "tabs-c", compact: true });
   const label = host.querySelector('[data-testid="thread-status-tabs"]');
   assert.equal(label.textContent.startsWith("Show"), false);
-  assert.match(select().className, /max-w-24/);
+  assert.equal(label.title, "Channel threads: Messages");
+  assert.ok(label.querySelector('svg[aria-hidden="true"]'));
+  assert.equal(select().getAttribute("aria-label"), "Channel threads");
 });
