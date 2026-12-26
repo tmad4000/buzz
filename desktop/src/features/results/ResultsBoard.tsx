@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { channelChrome } from "@/shared/layout/chromeLayout";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/cn";
 import { ResultCard } from "./ResultCard";
@@ -31,7 +32,10 @@ export function ResultsBoard({
   return (
     <section
       aria-label="Results"
-      className="@container min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-4"
+      className={cn(
+        "@container min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-4",
+        channelChrome.contentMargin,
+      )}
     >
       {error ? (
         <div

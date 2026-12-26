@@ -64,6 +64,8 @@ export const topChromeBackdrop = {
 export const channelChrome = {
   /** Padding-top that clears the measured channel header chrome. */
   contentPadding: "pt-(--buzz-channel-content-top-padding,5.75rem)",
+  /** Keep the entire scrolling results board below the measured header. */
+  contentMargin: "mt-(--buzz-channel-content-top-padding,5.75rem)",
   /** Absolute/fixed top offset below the measured channel header chrome. */
   top: "top-(--buzz-channel-content-top-padding,5.75rem)",
   /** Sticky timeline controls sit slightly below the channel navigation. */

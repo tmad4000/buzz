@@ -53,9 +53,13 @@ async function channelIdFor(page: Page, testId: string): Promise<string> {
  *  painted copy pending, and the reader resting at the live bottom. */
 async function settle(page: Page, title: string) {
   await expect(page.getByTestId("chat-title")).toHaveText(title);
+  // A loading skeleton also sits at the bottom. Only deep-history has rows;
+  // the empty random channel settles on its introduction instead.
+  const readySelector =
+    title === A.title ? A_ROW : '[data-testid="message-channel-intro"]';
   await expect
     .poll(() =>
-      page.evaluate(() => {
+      page.evaluate((selector) => {
         const scroller = document.querySelector<HTMLElement>(
           '[data-testid="message-timeline"]',
         );
@@ -65,10 +69,11 @@ async function settle(page: Page, title: string) {
           document.querySelector('[data-render-pending="true"]') === null &&
           document.querySelector("[data-paint-snapshot]") === null &&
           scroller !== null &&
+          scroller.querySelector(selector) !== null &&
           scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <=
             32
         );
-      }),
+      }, readySelector),
     )
     .toBe(true);
 }
@@ -433,7 +438,29 @@ test.describe("channel switch is instant for a cached channel", () => {
     page,
   }) => {
     const aId = await channelIdFor(page, A.testId);
+    // A is cached. Its rows can paint before the live subscription starts
+    // its mandatory refresh. Let that visit finish before testing hover.
+    const headReads = () =>
+      page.evaluate(
+        (id) =>
+          (window.__BUZZ_E2E_COMMAND_LOG__ ?? []).filter(
+            ({ command, payload }) => {
+              const args = payload as {
+                channelId?: string;
+                cursor?: unknown;
+              } | null;
+              return (
+                command === "get_channel_window" &&
+                args?.channelId === id &&
+                args.cursor === null
+              );
+            },
+          ).length,
+        aId,
+      );
+    const visits = await headReads();
     await page.getByTestId(A.testId).click();
+    await expect.poll(headReads).toBeGreaterThan(visits);
     await settle(page, A.title);
     const cachedRows = () =>
       page.evaluate((id) => {

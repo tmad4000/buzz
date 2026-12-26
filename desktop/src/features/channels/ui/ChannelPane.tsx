@@ -737,12 +737,7 @@ export const ChannelPane = React.memo(function ChannelPane({
           ) : null}
           <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
             {resultsContent ? (
-              <div
-                className={cn(
-                  "flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]",
-                  channelChrome.contentPadding,
-                )}
-              >
+              <div className="flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]">
                 {resultsContent}
               </div>
             ) : null}

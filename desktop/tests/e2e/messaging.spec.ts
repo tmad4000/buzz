@@ -5,6 +5,7 @@ import { expect, test, type Locator } from "@playwright/test";
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge, TEST_IDENTITIES } from "../helpers/bridge";
 import { expectCornerRadiusPx, expectSmoothCorners } from "../helpers/css";
+import { FEATURE_OVERRIDES_STORAGE_KEY } from "../helpers/features";
 import { openSettings } from "../helpers/settings";
 
 const LINK_PREVIEW_IMAGE = readFileSync(
@@ -4909,7 +4910,58 @@ test("action bar stays within the timeline when the thread panel is open", async
   );
 });
 
-test("the channel view selector leaves Reply and the first result unobstructed", async ({
+test("Open and Done keep a single gap below the channel header", async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    const overrides = JSON.parse(localStorage.getItem(key) ?? "{}");
+    localStorage.setItem(key, JSON.stringify({ ...overrides, lanes: false }));
+  }, FEATURE_OVERRIDES_STORAGE_KEY);
+  await page.goto("/");
+  await page.getByTestId("channel-general").click();
+  await expect(
+    page.getByRole("combobox", { name: "Channel view" }),
+  ).toHaveCount(0);
+  const header = page.getByTestId("chat-header");
+  for (const tab of ["open", "done"]) {
+    await page.getByTestId("thread-status-tab-select").selectOption(tab);
+    const view = page.getByTestId(`thread-status-view-${tab}`);
+    await expect(view).toBeVisible();
+    await expect
+      .poll(async () => {
+        const top = await view
+          .locator(":scope > div")
+          .evaluate((el) => el.getBoundingClientRect().top);
+        return Math.round(
+          top -
+            (await header.evaluate((h) => h.getBoundingClientRect().bottom)),
+        );
+      })
+      .toBe(8);
+  }
+});
+
+test("the channel view selector leaves the first result unobstructed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 740 });
+  await page.goto("/");
+  await page.getByTestId("channel-general").click();
+  const view = page.getByRole("combobox", { name: "Channel view" });
+  const header = page.getByTestId("chat-header");
+  await view.selectOption("results");
+  const results = page.getByRole("region", { name: "Results" });
+  await expect(results).toBeVisible();
+  const bottom = () => header.evaluate((h) => h.getBoundingClientRect().bottom);
+  await expect
+    .poll(async () => {
+      const y = await results.evaluate((r) => r.getBoundingClientRect().top);
+      return y - (await bottom());
+    })
+    .toBeGreaterThanOrEqual(0);
+});
+
+test("the channel view selector leaves Reply unobstructed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1000, height: 740 });
@@ -4930,16 +4982,9 @@ test("the channel view selector leaves Reply and the first result unobstructed",
   await page.getByTestId("channel-general").click();
   const view = page.getByRole("combobox", { name: "Channel view" });
   const header = page.getByTestId("chat-header");
-  await view.selectOption("results");
-  const results = page.getByRole("region", { name: "Results" });
-  await expect(results).toBeVisible();
   const bottom = () => header.evaluate((h) => h.getBoundingClientRect().bottom);
-  await expect
-    .poll(async () => {
-      const y = await results.evaluate((r) => r.getBoundingClientRect().top);
-      return y - (await bottom());
-    })
-    .toBeGreaterThanOrEqual(0);
+  await view.selectOption("results");
+  await expect(page.getByRole("region", { name: "Results" })).toBeVisible();
   await view.selectOption("timeline");
   const timeline = page.getByTestId("message-timeline");
   const row = timeline.locator("[data-message-id]").filter({
