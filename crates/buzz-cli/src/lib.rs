@@ -2419,6 +2419,7 @@ mod tests {
             "moderation",
             "notes",
             "pack",
+            "page",
             "patches",
             "pr",
             "projects",
@@ -2485,10 +2486,13 @@ mod tests {
                 "delete",
                 "edit",
                 "get",
+                "now",
+                "pin",
                 "search",
                 "send",
                 "send-diff",
                 "thread",
+                "unpin",
                 "vote"
             ]
         );
@@ -2627,7 +2631,7 @@ mod tests {
             ("feed", 1),
             ("issues", 6),
             ("media", 1),
-            ("messages", 8),
+            ("messages", 11),
             ("page", 2),
             ("pack", 2),
             ("patches", 4),
