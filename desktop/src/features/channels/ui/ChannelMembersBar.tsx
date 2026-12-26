@@ -192,6 +192,7 @@ export function ChannelMembersBar({
   const controls =
     variant === "compact" ? (
       <div className="flex items-center gap-[6px]">
+        {endActions}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
@@ -225,7 +226,6 @@ export function ChannelMembersBar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {endActions}
       </div>
     ) : (
       <div className="flex items-center gap-[6px]">

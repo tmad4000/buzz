@@ -98,7 +98,6 @@ export const ChannelPane = React.memo(function ChannelPane({
   fetchOlder,
   header,
   resultsContent,
-  resultsSwitch,
   idleAuxiliaryPanel = null,
   idleAuxiliaryHeaderActions,
   idleAuxiliaryOverridesThread = false,
@@ -659,6 +658,7 @@ export const ChannelPane = React.memo(function ChannelPane({
     [visibleMessages, initiatorFilter, initiatorEvidence],
   );
   const flatTimeline = timelineView.mode === "timeline" && !isHuddleTranscript;
+  const showThreads = !isHuddleTranscript && !flatTimeline;
   const inPlaceReply = useTimelineInPlaceReply({
     channelId: activeChannelId,
     flatTimeline,
@@ -721,14 +721,7 @@ export const ChannelPane = React.memo(function ChannelPane({
           }
         >
           {isHuddleTranscript ? null : header}
-          {resultsSwitch ? (
-            <div className="relative z-30 flex shrink-0 flex-wrap items-center px-5 pb-2">
-              {resultsSwitch}
-            </div>
-          ) : null}
-          {!resultsContent &&
-          (isHuddleTranscript || flatTimeline) &&
-          huddleThreadRepliesError ? (
+          {!resultsContent && !showThreads && huddleThreadRepliesError ? (
             <div className="px-5 pt-3">
               <ThreadRepliesErrorCard onRetry={onRetryHuddleThreadReplies} />
             </div>
@@ -744,7 +737,12 @@ export const ChannelPane = React.memo(function ChannelPane({
           ) : null}
           <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
             {resultsContent ? (
-              <div className="flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]">
+              <div
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-1 pb-[var(--composer-overlay-height,6rem)]",
+                  channelChrome.contentPadding,
+                )}
+              >
                 {resultsContent}
               </div>
             ) : null}
@@ -825,13 +823,9 @@ export const ChannelPane = React.memo(function ChannelPane({
                 onMarkUnread={onMarkUnread}
                 onMarkRead={onMarkRead}
                 onReply={timelineReplyHandler}
-                onOpenThread={
-                  isHuddleTranscript || flatTimeline ? undefined : onOpenThread
-                }
+                onOpenThread={showThreads ? onOpenThread : undefined}
                 renderThreadSummary={
-                  isHuddleTranscript || flatTimeline
-                    ? undefined
-                    : renderThreadSummary
+                  showThreads ? renderThreadSummary : undefined
                 }
                 channelName={activeChannel?.name}
                 channelType={activeChannel?.channelType ?? null}

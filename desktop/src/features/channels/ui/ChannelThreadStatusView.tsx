@@ -1,3 +1,4 @@
+import { ListFilter } from "lucide-react";
 import type * as React from "react";
 
 import { threadStatusSummary } from "@/features/messages/ui/ThreadStatusControl";
@@ -33,7 +34,7 @@ export function ThreadStatusTabs({
   compact = false,
 }: {
   channelId: string;
-  /** Narrow header (side panel open): no prefix, tighter width. */
+  /** Use an icon for the thread filter when a side panel narrows the header. */
   compact?: boolean;
 }) {
   const tab = useChannelThreadTab(channelId);
@@ -50,16 +51,25 @@ export function ThreadStatusTabs({
     <label
       className={cn(
         "flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background py-1 text-xs",
-        compact ? "px-1.5" : "px-2.5",
+        compact
+          ? "relative size-8 justify-center hover:bg-accent focus-within:ring-2 focus-within:ring-ring"
+          : "px-2.5",
       )}
+      title={compact ? `Channel threads: ${labels[tab]}` : undefined}
       data-testid="thread-status-tabs"
     >
-      {compact ? null : <span className="text-muted-foreground">Show</span>}
+      {compact ? (
+        <ListFilter aria-hidden="true" className="size-4" />
+      ) : (
+        <span className="text-muted-foreground">Show</span>
+      )}
       <select
         aria-label="Channel threads"
         className={cn(
           "min-w-0 bg-transparent font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary",
-          compact ? "max-w-24" : "max-w-48",
+          compact
+            ? "absolute inset-0 size-full cursor-pointer opacity-0"
+            : "max-w-48",
         )}
         data-testid="thread-status-tab-select"
         onChange={(event) => {

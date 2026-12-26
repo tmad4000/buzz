@@ -70,10 +70,15 @@ export const TimelineViewContext = React.createContext<TimelineView>({
 export const useTimelineView = () => React.useContext(TimelineViewContext);
 
 /** One opt-in order setting; post-time Threads remains the default. */
-export function ChannelOrderSetting() {
+export function ChannelOrderSetting({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   const { mode, changeMode } = useTimelineView();
   return (
     <ChannelOrderSelect
+      compact={compact}
       label="Order"
       onChange={changeMode}
       options={CHANNEL_ORDER_OPTIONS}
