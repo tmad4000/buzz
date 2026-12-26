@@ -43,6 +43,7 @@ export function AppStamp({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-buzz-sidebar-secondary={surface === "settings" || undefined}
           data-testid={`${surface}-version`}
           className={cn(
             "min-h-7 max-w-full rounded px-2 text-left text-xs text-muted-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring",
