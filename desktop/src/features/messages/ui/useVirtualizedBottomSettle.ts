@@ -60,6 +60,12 @@ function startedAtLiveBottom(scroller: HTMLElement, fromScrollTop: number) {
   return scroller.scrollHeight - scroller.clientHeight - fromScrollTop <= 32;
 }
 
+function isRowInView(scroller: HTMLElement, row: HTMLElement) {
+  const view = scroller.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  return rect.bottom > view.top && rect.top < view.bottom;
+}
+
 /** One geometry owner: bottom intent or a reading anchor, never both. */
 export function useVirtualizedBottomSettle(
   hostRef: React.RefObject<HTMLDivElement | null>,
@@ -469,6 +475,17 @@ export function useVirtualizedBottomSettle(
         return;
       }
       if (!bottomIntentRef.current && !hasReadingInteraction(scroller)) {
+        // Virtua can compensate a prepend before the scroll event arrives.
+        // If restoration already accepted that offset, keep the original row:
+        // a newly inserted row above it may still change height as it measures.
+        const anchor = anchorRef.current;
+        if (
+          anchor?.scrollTop === scroller.scrollTop &&
+          scroller.contains(anchor.row) &&
+          isRowInView(scroller, anchor.row) &&
+          !isNearVirtualizedBottom(scroller)
+        )
+          return;
         anchorRef.current = captureVirtualizedReadingAnchor(scroller);
         resumeIfIdleAtBottom();
       }
