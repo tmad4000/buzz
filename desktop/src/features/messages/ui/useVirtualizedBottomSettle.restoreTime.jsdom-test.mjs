@@ -295,3 +295,31 @@ test("a late prepend scroll keeps the original reading row through remeasurement
     await cleanup();
   }
 });
+
+test("an external jump retires the offscreen anchor before a visible row grows", async () => {
+  const {
+    cleanup,
+    correctionWithoutScrollEvent,
+    geometry,
+    moveWithoutEvent,
+    scrollEventNow,
+    scroller,
+  } = await mountHovered(1500);
+  try {
+    scroller.dispatchEvent(new Event("pointerleave"));
+    // Anchor = held (content y 1800). A second row sits at y 720, visible after the jump.
+    const older = scroller.querySelector('[data-message-id="root"]');
+    older.getBoundingClientRect = () => {
+      const top = VIEW_TOP + 720 - scroller.scrollTop;
+      return { top, bottom: top + 200 };
+    };
+    moveWithoutEvent(700); // scrollIntoView by something else: held is now 1100px down, off screen (view 631)
+    await correctionWithoutScrollEvent(); // a commit/resize lands before the scroll event
+    await scrollEventNow();
+    geometry.heldY += 96; // the visible row's image loads: everything below it moves down
+    await correctionWithoutScrollEvent();
+    assert.equal(scroller.scrollTop, 700);
+  } finally {
+    await cleanup();
+  }
+});

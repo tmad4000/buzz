@@ -60,6 +60,12 @@ function startedAtLiveBottom(scroller: HTMLElement, fromScrollTop: number) {
   return scroller.scrollHeight - scroller.clientHeight - fromScrollTop <= 32;
 }
 
+function isRowInView(scroller: HTMLElement, row: HTMLElement) {
+  const view = scroller.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  return rect.bottom > view.top && rect.top < view.bottom;
+}
+
 /** One geometry owner: bottom intent or a reading anchor, never both. */
 export function useVirtualizedBottomSettle(
   hostRef: React.RefObject<HTMLDivElement | null>,
@@ -476,6 +482,7 @@ export function useVirtualizedBottomSettle(
         if (
           anchor?.scrollTop === scroller.scrollTop &&
           scroller.contains(anchor.row) &&
+          isRowInView(scroller, anchor.row) &&
           !isNearVirtualizedBottom(scroller)
         )
           return;
