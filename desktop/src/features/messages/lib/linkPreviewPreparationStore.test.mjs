@@ -397,3 +397,32 @@ test("a deadline uses its original fallback and leaves a replacement alone", asy
   pending.resolve(null);
   send.release();
 });
+
+test("details found after submit do not abort the send's preparation", async () => {
+  // Its own URL: metadata lookups are cached across tests.
+  const link = { href: "https://example.com/details-after-submit" };
+  const pending = deferred();
+  seed(link, pending.promise);
+  const submitted = __linkPreviewPreparationTest.jobs.get(link.href);
+  const send = prepareBackgroundLinkPreviews([link]);
+  void prepareLinkPreview({ ...link, snapshotReady: true, title: "First" });
+  assert.equal(submitted.controller.signal.aborted, false);
+  pending.resolve(firstTag);
+  assert.deepEqual(await send.promise, { status: "ready", tags: [firstTag] });
+  send.release();
+});
+
+test("Skip ends only the send's own job, not a newer draft's", async () => {
+  seed(first, deferred().promise, false, Date.now(), firstTag);
+  const submitted = __linkPreviewPreparationTest.jobs.get(first.href);
+  const send = prepareBackgroundLinkPreviews([first]);
+  invalidateLinkPreviewPreparation(first.href);
+  seed(first, deferred().promise);
+  const newer = __linkPreviewPreparationTest.jobs.get(first.href);
+  send.skip();
+  assert.deepEqual(await send.promise, { status: "ready", tags: [] });
+  assert.equal(submitted.controller.signal.aborted, true);
+  assert.equal(newer.controller.signal.aborted, false);
+  assert.equal(__linkPreviewPreparationTest.jobs.get(first.href), newer);
+  send.release();
+});
