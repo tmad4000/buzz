@@ -48,6 +48,8 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install desktop dependencies
         run: just desktop-install-ci
+      - name: Verify generated icons
+        run: scripts/fork-icons.sh --check
       - name: Desktop lint and format
         run: just desktop-check
       - name: Desktop unit tests
