@@ -18,6 +18,19 @@ type Input = {
   useFocusThreadDrawer: boolean;
 };
 
+function clientId(message: TimelineMessage) {
+  return message.tags?.find(([name]) => name === "client_msg_id")?.[1];
+}
+
+type DeferredEdit = {
+  channel: string | null;
+  thread: string | undefined;
+  author: string;
+  clientId: string;
+  editor: HTMLElement;
+  fromThread: boolean;
+};
+
 export function useRoutedMessageEdit({
   activeChannelId,
   channelIsCovered,
@@ -51,15 +64,19 @@ export function useRoutedMessageEdit({
     pendingMainEditRef.current = null;
   contextRef.current = context;
 
-  const findLastOwnEditable = React.useCallback(
+  const [deferred, setDeferred] = React.useState<DeferredEdit | null>(null);
+  const findLastOwn = React.useCallback(
     (messages: TimelineMessage[]) => {
       if (!onEdit || !currentPubkey) return null;
       return messages.reduce<TimelineMessage | null>(
         (best, message) =>
           message.kind === KIND_SYSTEM_MESSAGE ||
           message.pubkey !== currentPubkey ||
-          message.pending ||
-          (best && message.createdAt < best.createdAt)
+          (best &&
+            (message.createdAt < best.createdAt ||
+              (message.createdAt === best.createdAt &&
+                (message.localSendSequence ?? 0) <
+                  (best.localSendSequence ?? 0))))
             ? best
             : message,
         null,
@@ -97,18 +114,119 @@ export function useRoutedMessageEdit({
     },
     [isSinglePanelView, onCloseThread, onEdit, useFocusThreadDrawer],
   );
-  const handleEditLastOwnMainMessage = React.useCallback(() => {
-    const target = findLastOwnEditable(mainMessages);
-    return target ? routeEdit(target) : false;
-  }, [findLastOwnEditable, mainMessages, routeEdit]);
-  const handleEditLastOwnThreadMessage = React.useCallback(() => {
-    const target = findLastOwnEditable(
-      threadHeadMessage
+  const editLatest = React.useCallback(
+    (messages: TimelineMessage[], fromThread: boolean) => {
+      // A second press cancels the queued edit. Starting a new wait here
+      // would let a held key keep the request alive after the deadline.
+      if (deferred) {
+        setDeferred(null);
+        return true;
+      }
+      const target = findLastOwn(messages);
+      if (!target) return false;
+      if (!target.pending) return routeEdit(target);
+
+      // The projected row already belongs to the author, but its local id
+      // cannot be edited on the relay. Never fall back to an older message.
+      const id = clientId(target);
+      const editor = document.activeElement;
+      if (
+        !id ||
+        !currentPubkey ||
+        !(editor instanceof HTMLElement) ||
+        !editor.isContentEditable
+      )
+        return false;
+      setDeferred({
+        channel: activeChannelId,
+        thread: threadHeadMessage?.id,
+        author: currentPubkey,
+        clientId: id,
+        editor,
+        fromThread,
+      });
+      return true;
+    },
+    [
+      activeChannelId,
+      currentPubkey,
+      deferred,
+      findLastOwn,
+      routeEdit,
+      threadHeadMessage?.id,
+    ],
+  );
+  React.useEffect(() => {
+    if (!deferred) return;
+    const cancel = () => setDeferred(null);
+    const editor = deferred.editor;
+    const timer = window.setTimeout(cancel, 5000);
+    editor.addEventListener("blur", cancel);
+    editor.addEventListener("beforeinput", cancel);
+    editor.addEventListener("keydown", cancel);
+    return () => {
+      window.clearTimeout(timer);
+      editor.removeEventListener("blur", cancel);
+      editor.removeEventListener("beforeinput", cancel);
+      editor.removeEventListener("keydown", cancel);
+    };
+  }, [deferred]);
+
+  React.useEffect(() => {
+    if (!deferred) return;
+    if (
+      editTarget ||
+      deferred.channel !== activeChannelId ||
+      deferred.thread !== threadHeadMessage?.id ||
+      deferred.author !== currentPubkey ||
+      document.activeElement !== deferred.editor ||
+      deferred.editor.textContent ||
+      deferred.editor.querySelector("img, [contenteditable=false]")
+    ) {
+      setDeferred(null);
+      return;
+    }
+    const messages = deferred.fromThread
+      ? threadHeadMessage
         ? [threadHeadMessage, ...threadMessages]
-        : threadMessages,
+        : threadMessages
+      : mainMessages;
+    const acknowledged = messages.find(
+      (message) =>
+        !message.pending &&
+        message.pubkey === deferred.author &&
+        message.kind !== KIND_SYSTEM_MESSAGE &&
+        clientId(message) === deferred.clientId,
     );
-    return target ? routeEdit(target) : false;
-  }, [findLastOwnEditable, routeEdit, threadHeadMessage, threadMessages]);
+    if (acknowledged) {
+      setDeferred(null);
+      routeEdit(acknowledged);
+    }
+  }, [
+    activeChannelId,
+    currentPubkey,
+    deferred,
+    editTarget,
+    mainMessages,
+    routeEdit,
+    threadHeadMessage,
+    threadMessages,
+  ]);
+
+  const handleEditLastOwnMainMessage = React.useCallback(
+    () => editLatest(mainMessages, false),
+    [editLatest, mainMessages],
+  );
+  const handleEditLastOwnThreadMessage = React.useCallback(
+    () =>
+      editLatest(
+        threadHeadMessage
+          ? [threadHeadMessage, ...threadMessages]
+          : threadMessages,
+        true,
+      ),
+    [editLatest, threadHeadMessage, threadMessages],
+  );
   React.useEffect(() => {
     const pending = pendingMainEditRef.current;
     if (!pending || isSinglePanelView || channelIsCovered) return;

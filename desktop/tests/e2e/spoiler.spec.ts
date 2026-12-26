@@ -180,37 +180,16 @@ test("hidden spoiler links reveal without opening on the first click", async ({
   const spoiler = lastMessage.locator(".buzz-spoiler").first();
   await expect(spoiler).toHaveAttribute("data-revealed", "false");
 
-  // The freshly sent row can still be settling layout; a forced click
-  // computed from a pre-shift bounding box lands on the wrong element
-  // (force skips Playwright's stability check). Wait until the link's
-  // position is identical across two animation frames before clicking.
+  // The virtualizer disables row clicks while scrolling. Let Playwright
+  // check the link really receives the pointer before the single click.
   const secretLink = spoiler.getByRole("link", { name: "secret" });
-  await secretLink.evaluate(
-    (el) =>
-      new Promise<void>((resolve) => {
-        let last = -1;
-        const tick = () =>
-          requestAnimationFrame(() => {
-            const { y } = el.getBoundingClientRect();
-            if (y === last) resolve();
-            else {
-              last = y;
-              tick();
-            }
-          });
-        tick();
-      }),
-  );
-
-  const popupPromise = page
-    .waitForEvent("popup", { timeout: 500 })
-    .catch(() => null);
-  await secretLink.click({ force: true });
-
-  const popup = await popupPromise;
-  await popup?.close();
-  expect(popup).toBeNull();
+  const popups: Page[] = [];
+  page.on("popup", (popup) => popups.push(popup));
+  await secretLink.click();
   await expect(spoiler).toHaveAttribute("data-revealed", "true");
+  // Cover both the click itself and any delayed popup from that click.
+  await page.waitForEvent("popup", { timeout: 500 }).catch(() => null);
+  expect(popups).toHaveLength(0);
 });
 
 test("hidden spoilers stay masked on hover and focus until reveal", async ({

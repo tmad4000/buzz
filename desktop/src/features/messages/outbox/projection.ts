@@ -26,6 +26,7 @@ const equalEvents = (a: readonly RelayEvent[], b: readonly RelayEvent[]) =>
 function presentation(row: OutboxRecord) {
   return {
     localKey: outboxLocalKey(row.id),
+    localSendSequence: row.sequence,
     ...(row.localSendOrigin
       ? { localSendIntent: { id: row.id, ...row.localSendOrigin } }
       : {}),
@@ -160,6 +161,7 @@ export function projectAcceptedOutboxEvent(
     value.id === event.id &&
     (value.pending !== false ||
       value.localKey !== localKey ||
+      value.localSendSequence !== row.sequence ||
       JSON.stringify(value.localSendIntent) !==
         JSON.stringify(accepted.localSendIntent))
       ? { ...value, ...metadata, pending: false }

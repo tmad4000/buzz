@@ -68,6 +68,9 @@ export function reconcileIncomingMessage(
   const next = existing
     ? {
         ...canonical,
+        ...(existing.localSendSequence != null
+          ? { localSendSequence: existing.localSendSequence }
+          : {}),
         localKey:
           canonical.localKey ??
           existing.localKey ??

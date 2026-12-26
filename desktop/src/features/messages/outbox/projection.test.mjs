@@ -52,6 +52,7 @@ const ack = (
   ...pendingOutboxEvent(record),
   id,
   localKey: undefined,
+  localSendSequence: undefined,
   localSendIntent: undefined,
   content,
   sig: "real",
@@ -73,6 +74,9 @@ test("durable pending identity carries captured nested ancestry and presentation
   assert.equal(event.pending, true);
   assert.equal(event.id, outboxLocalKey(record.id));
   assert.equal(event.localKey, event.id);
+  assert.equal(event.localSendSequence, record.sequence);
+  const [accepted] = reconcileIncomingMessage([event], ack(record));
+  assert.equal(accepted.localSendSequence, record.sequence);
   assert.deepEqual(event.localSendIntent, {
     id: record.id,
     ...record.localSendOrigin,

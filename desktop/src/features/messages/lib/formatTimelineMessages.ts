@@ -544,6 +544,7 @@ export function formatTimelineMessages(
     return {
       id: event.id,
       renderKey: event.localKey ?? event.id,
+      localSendSequence: event.localSendSequence,
       localSendIntent: event.localSendIntent,
       createdAt: event.created_at,
       bodyRevision: edit

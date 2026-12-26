@@ -12,6 +12,21 @@ const LINK_PREVIEW_IMAGE = readFileSync(
 );
 const LINK_PREVIEW_IMAGE_DATA_URL = `data:image/png;base64,${LINK_PREVIEW_IMAGE.toString("base64")}`;
 
+// An outbox projection can already show the text while it still has a
+// temporary ID. Actions and deep links need the signed message itself.
+async function expectPublished(row: Locator) {
+  await expect(row).toHaveAttribute("data-message-id", /^[a-f0-9]{64}$/);
+}
+
+function countPreviewPublications(page: import("@playwright/test").Page) {
+  return page.evaluate(
+    () =>
+      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
+        (entry) => entry.command === "publish_queued_message",
+      ).length,
+  );
+}
+
 async function waitForReadyComposerSnapshots(
   page: import("@playwright/test").Page,
   count = 1,
@@ -601,6 +616,9 @@ test("sent link preview media uses the authenticated proxy in compact and rich c
   await page.getByTestId("send-message").click();
 
   const row = page.getByTestId("message-row").last();
+  await expect(row).toContainText(previewUrl);
+  // Wait for the signed row before measuring the card. The local projection can unmount.
+  await expectPublished(row);
   const compactPreview = row.locator(
     '[data-link-preview="github-pull-request"]',
   );
@@ -846,6 +864,7 @@ test("display-text link preview produces and sends its preview", async ({
     row.getByRole("link", { name: "review the pull request", exact: true }),
   ).toHaveAttribute("href", previewUrl);
   await expect(row.locator("[data-link-preview]")).toBeVisible();
+  await expectPublished(row);
   const linkPreviewTags = await page.evaluate(() => {
     const call = [...(window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])]
       .reverse()
@@ -1024,6 +1043,7 @@ test("explicit cancellation suppresses a pending link preview and sends without 
   await expect(row).toContainText(previewUrl);
   await expect(row.locator("[data-link-preview]")).toHaveCount(0);
 
+  await expectPublished(row);
   const linkPreviewTags = await page.evaluate(() => {
     const call = [...(window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])]
       .reverse()
@@ -1049,30 +1069,21 @@ test("Enter during an in-flight snapshot upload hands off and sends once", async
   await expect(card).toHaveAttribute("data-snapshot-tag-ready", "false");
 
   await input.press("Enter");
-  await expect(input).toHaveText("");
+  // The outbox clears the draft only after it has persisted the send.
+  await expect(input).toHaveText(previewUrl);
   const progress = page.getByTestId("composer-upload-progress");
   await expect(progress).toHaveAccessibleName("Preparing link preview");
   await expect(page.getByTestId("composer-upload-cancel")).toHaveText("Skip");
+  await expect(input).toHaveText(previewUrl);
+  expect(await countPreviewPublications(page)).toBe(0);
 
-  const sendsDuringUpload = await page.evaluate(
-    () =>
-      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-        (entry) => entry.command === "send_channel_message",
-      ).length,
-  );
-  expect(sendsDuringUpload).toBe(0);
-
+  await expect(input).toHaveText("");
   const row = page.getByTestId("message-row").last();
   await expect(row).toContainText(previewUrl);
   await expect(row.locator("[data-link-preview]")).toBeVisible();
   await expect(progress).toHaveCount(0);
-  const sends = await page.evaluate(
-    () =>
-      (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-        (entry) => entry.command === "send_channel_message",
-      ).length,
-  );
-  expect(sends).toBe(1);
+  await expectPublished(row);
+  await expect.poll(() => countPreviewPublications(page)).toBe(1);
 });
 
 test("async metadata beyond old cutoff still produces preview image", async ({
@@ -1119,6 +1130,7 @@ test("async upload beyond metadata budget retains preview image", async ({
     "data-image-state",
     "image",
   );
+  await expectPublished(row);
   const tags = await page.evaluate(() => {
     const call = [...(window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])]
       .reverse()
@@ -1351,18 +1363,18 @@ test("pasting a link and immediately pressing Enter prepares it after submit", a
 
   await input.fill(previewUrl);
   await input.press("Enter");
-  await expect(input).toHaveText("");
+  // The outbox clears the draft only after it has persisted the send.
+  await expect(input).toHaveText(previewUrl);
   await expect(page.getByTestId("composer-upload-cancel")).toHaveText("Skip");
+  await expect(input).toHaveText(previewUrl);
+  expect(await countPreviewPublications(page)).toBe(0);
 
+  await expect(input).toHaveText("");
   const row = page.getByTestId("message-row").last();
   await expect(row).toContainText(previewUrl);
   await expect(row.locator("[data-link-preview]")).toBeVisible();
-  const calls = await page.evaluate(() =>
-    (window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? []).filter(
-      (entry) => entry.command === "send_channel_message",
-    ),
-  );
-  expect(calls).toHaveLength(1);
+  await expectPublished(row);
+  await expect.poll(() => countPreviewPublications(page)).toBe(1);
 });
 
 test("a snapshot media upload failure preserves a metadata-only preview", async ({
@@ -1378,6 +1390,7 @@ test("a snapshot media upload failure preserves a metadata-only preview", async 
   const row = page.getByTestId("message-row").last();
   await expect(row).toContainText(previewUrl);
   await expect(row.locator("[data-link-preview]")).toBeVisible();
+  await expectPublished(row);
   const tags = await page.evaluate(() => {
     const call = [...(window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])]
       .reverse()
@@ -1456,6 +1469,7 @@ test("hiding composer link previews suppresses the whole draft and emits the bla
   await expect(row).toContainText(firstUrl);
   await expect(row).toContainText(secondUrl);
   await expect(row.locator("[data-link-preview]")).toHaveCount(0);
+  await expectPublished(row);
   const linkPreviewTags = await page.evaluate(() => {
     const call = [...(window.__BUZZ_E2E_COMMAND_PAYLOADS__ ?? [])]
       .reverse()
@@ -4799,6 +4813,7 @@ test("ArrowUp edits your last thread reply right after sending it", async ({
     .getByTestId("message-timeline")
     .getByTestId("message-row")
     .last();
+  await expectPublished(rootMessage);
   await rootMessage.hover();
   await rootMessage.getByRole("button", { name: "Reply" }).click();
 
@@ -4809,7 +4824,12 @@ test("ArrowUp edits your last thread reply right after sending it", async ({
 
   await page.keyboard.type(reply);
   await page.keyboard.press("Enter");
-  await expect(threadPanel).toContainText(reply);
+  // The panel also contains the draft. Wait for the submitted row itself.
+  await expect(threadPanel.getByTestId("message-row").last()).toContainText(
+    reply,
+  );
+  await expect(threadInput).toHaveText("");
+  await expect(threadInput).toBeFocused();
 
   // No click — press ↑ in the still-focused thread composer.
   await page.keyboard.press("ArrowUp");
@@ -4867,3 +4887,49 @@ test("action bar stays within the timeline when the thread panel is open", async
     timelineBox.x + timelineBox.width + 1,
   );
 });
+
+for (const [action, title] of [
+  ["edit", "ArrowUp waits for the exact submitted message during publication"],
+  ["draft", "ArrowUp during publication leaves a new draft alone"],
+  ["cancel", "a second ArrowUp cancels a pending edit"],
+  ["repeat", "holding ArrowUp cannot extend a pending edit"],
+] as const) {
+  test(title, async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("channel-general").click();
+    const input = page.getByTestId("message-input");
+    const older = "Earlier accepted message";
+    const latest = "Just sent message";
+    await input.fill(older);
+    await input.press("Enter");
+    const rows = page.getByTestId("message-row");
+    await expect(rows.filter({ hasText: older })).toHaveAttribute(
+      "data-message-id",
+      /^[a-f0-9]{64}$/,
+    );
+    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(true));
+    await input.fill(latest);
+    await input.press("Enter");
+    const pending = rows.filter({ hasText: latest });
+    await expect(pending).toHaveAttribute("data-message-id", /^outbox-local:/);
+    await expect(input).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(input).toHaveText("");
+    await expect(page.getByTestId("edit-target")).toHaveCount(0);
+    if (action === "draft") await page.keyboard.type("New draft");
+    if (action === "cancel") await page.keyboard.press("ArrowUp");
+    if (action === "repeat") {
+      await page.keyboard.down("ArrowUp");
+      await page.keyboard.down("ArrowUp");
+      await page.keyboard.up("ArrowUp");
+    }
+    await page.evaluate(() => window.__BUZZ_E2E_HOLD_OUTBOX_PUBLISH__?.(false));
+    await expect(pending).toHaveAttribute("data-message-id", /^[a-f0-9]{64}$/);
+    await expect(input).toHaveText(
+      action === "edit" ? latest : action === "draft" ? "New draft" : "",
+    );
+    await expect(page.getByTestId("edit-target")).toHaveCount(
+      action === "edit" ? 1 : 0,
+    );
+  });
+}

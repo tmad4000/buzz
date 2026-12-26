@@ -28,7 +28,7 @@ type PreviewJob = {
 
 type BackgroundPreviewTask = {
   cancel: () => void;
-  hrefs: Set<string>;
+  jobs: Set<PreviewJob>;
   id: number;
   skip: () => void;
 };
@@ -113,7 +113,7 @@ async function uploadDataUrl(
 async function buildSnapshot(
   candidate: SupportedLinkPreview,
   signal: AbortSignal,
-  onMetadataReady: (tag: string[]) => void,
+  onMetadataReady: (tag: string[], preview: SupportedLinkPreview) => void,
 ): Promise<string[] | null> {
   const metadataLoad = loadLinkPreviewMetadata(candidate.href);
   let settleAbortedMetadata: (() => void) | null = null;
@@ -149,7 +149,7 @@ async function buildSnapshot(
     faviconSha256: "",
   });
   if (!fallbackTag || signal.aborted) return null;
-  onMetadataReady(fallbackTag);
+  onMetadataReady(fallbackTag, preview);
   const [image, favicon] = await Promise.all([
     uploadDataUrl(preview.imageDataUrl, "link-preview-image.png", signal),
     uploadDataUrl(preview.faviconDataUrl, "link-preview-favicon.png", signal),
@@ -187,7 +187,11 @@ export function invalidateLinkPreviewPreparation(href: string): void {
   const job = jobs.get(href);
   if (!job) return;
   jobs.delete(href);
-  job.controller.abort();
+  // A submitted send still owns this exact generation even if the composer
+  // resolves richer metadata or the same URL is pasted again.
+  if (![...tasks.values()].some((task) => task.jobs.has(job))) {
+    job.controller.abort();
+  }
 }
 
 function previewFingerprint(candidate: SupportedLinkPreview): string | null {
@@ -211,6 +215,10 @@ export function prepareLinkPreview(
   ) {
     return Promise.resolve(null);
   }
+  return prepareExternalPreview(candidate).promise;
+}
+
+function prepareExternalPreview(candidate: SupportedLinkPreview): PreviewJob {
   const fingerprint = previewFingerprint(candidate);
   const existing = jobs.get(candidate.href);
   if (
@@ -218,7 +226,7 @@ export function prepareLinkPreview(
     isReusableJob(existing) &&
     (fingerprint === null || existing.fingerprint === fingerprint)
   ) {
-    return existing.promise;
+    return existing;
   }
   if (existing) invalidateLinkPreviewPreparation(candidate.href);
 
@@ -232,9 +240,14 @@ export function prepareLinkPreview(
     settled: false,
     settledAt: null,
   };
-  job.promise = buildSnapshot(candidate, controller.signal, (fallbackTag) => {
-    job.fallbackTag = fallbackTag;
-  })
+  job.promise = buildSnapshot(
+    candidate,
+    controller.signal,
+    (fallbackTag, preview) => {
+      job.fingerprint ??= previewFingerprint(preview);
+      job.fallbackTag = fallbackTag;
+    },
+  )
     .catch(() => null)
     .then((tag) => {
       job.resolvedTag = tag;
@@ -248,7 +261,7 @@ export function prepareLinkPreview(
       job.settledAt = Date.now();
     });
   jobs.set(candidate.href, job);
-  return job.promise;
+  return job;
 }
 
 /**
@@ -286,12 +299,11 @@ export function prepareBackgroundLinkPreviews(
     skip,
   });
 
-  const preparations = external.map((candidate) =>
-    prepareLinkPreview(candidate),
-  );
-  const pending = external.some(
-    (candidate) => !jobs.get(candidate.href)?.settled,
-  );
+  // Freeze ownership now. A later generation for this URL must neither
+  // supply this send's deadline fallback nor be cancelled by its Skip.
+  const submitted = external.map(prepareExternalPreview);
+  const preparations = submitted.map((job) => job.promise);
+  const pending = submitted.some((job) => !job.settled);
   if (!pending) {
     return preparedSend(
       Promise.all(preparations).then((tags) => ({
@@ -303,9 +315,8 @@ export function prepareBackgroundLinkPreviews(
   }
 
   const availableTags = () =>
-    external.flatMap((candidate) => {
-      const job = jobs.get(candidate.href);
-      const tag = job?.resolvedTag ?? job?.fallbackTag;
+    submitted.flatMap((job) => {
+      const tag = job.resolvedTag ?? job.fallbackTag;
       return tag ? [tag] : [];
     });
   const taskId = nextTaskId++;
@@ -321,14 +332,12 @@ export function prepareBackgroundLinkPreviews(
     if (timer !== null) clearTimeout(timer);
     tasks.delete(taskId);
     if (abortUnobservedJobs) {
-      for (const candidate of external) {
-        const observedByAnotherSend = [...tasks.values()].some((task) =>
-          task.hrefs.has(candidate.href),
-        );
-        if (!observedByAnotherSend) {
-          invalidateLinkPreviewPreparation(candidate.href);
-        }
-      }
+      submitted.forEach((job, index) => {
+        if ([...tasks.values()].some((task) => task.jobs.has(job))) return;
+        const href = external[index].href;
+        if (jobs.get(href) === job) jobs.delete(href);
+        job.controller.abort();
+      });
     }
     publishSnapshot();
     finish?.(result);
@@ -340,7 +349,7 @@ export function prepareBackgroundLinkPreviews(
   const skip = () => complete({ status: "ready", tags: [] }, true);
   tasks.set(taskId, {
     cancel,
-    hrefs: new Set(external.map((candidate) => candidate.href)),
+    jobs: new Set(submitted),
     id: taskId,
     skip,
   });

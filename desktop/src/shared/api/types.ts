@@ -187,6 +187,8 @@ export type RelayEvent = {
   id: string;
   /** Local-only render identity for optimistic events that are later acknowledged. */
   localKey?: string;
+  /** Local outbox order for sends with the same second-resolution timestamp. */
+  localSendSequence?: number;
   /** Locally patched edit body: original signature does not authenticate this content. */
   localEditedContent?: boolean;
   localSendIntent?: LocalSendIntent;

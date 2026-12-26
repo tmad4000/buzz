@@ -503,7 +503,7 @@ export function useRichTextEditor({
             return onLinkShortcutRef.current?.() ?? false;
           }
 
-          if (event.key !== "ArrowUp") return false;
+          if (event.key !== "ArrowUp" || event.repeat) return false;
           // Respect the same guards as before: no modifiers (let ⌥↑/⇧↑/etc.
           // through), autocomplete closed, a handler exists, and the composer
           // is empty (never steal the arrow from drafted text or an in-flight
