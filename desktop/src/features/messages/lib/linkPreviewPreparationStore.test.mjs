@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 
 import {
   __linkPreviewPreparationTest,
+  invalidateLinkPreviewPreparation,
   prepareBackgroundLinkPreviews,
   prepareLinkPreview,
   resetLinkPreviewPreparations,
@@ -366,4 +367,33 @@ test("Skip aborts an abandoned in-flight preview job", async () => {
   assert.equal(job.controller.signal.aborted, true);
   assert.equal(__linkPreviewPreparationTest.jobs.has(first.href), false);
   pending.resolve(null);
+});
+
+test("composer replacement cannot abort the submitted preview", async () => {
+  const pending = deferred();
+  seed(first, pending.promise);
+  const original = __linkPreviewPreparationTest.jobs.get(first.href);
+  const send = prepareBackgroundLinkPreviews([first]);
+  invalidateLinkPreviewPreparation(first.href);
+  assert.equal(original.controller.signal.aborted, false);
+  assert.equal(__linkPreviewPreparationTest.jobs.has(first.href), false);
+  pending.resolve(firstTag);
+  assert.deepEqual(await send.promise, { status: "ready", tags: [firstTag] });
+  send.release();
+});
+
+test("a deadline uses its original fallback and leaves a replacement alone", async () => {
+  const pending = deferred();
+  seed(first, pending.promise, false, Date.now(), firstTag);
+  const original = __linkPreviewPreparationTest.jobs.get(first.href);
+  const send = prepareBackgroundLinkPreviews([first], 0);
+  invalidateLinkPreviewPreparation(first.href);
+  seed(first, Promise.resolve(null), false, Date.now(), ["replacement"]);
+  const replacement = __linkPreviewPreparationTest.jobs.get(first.href);
+  assert.deepEqual(await send.promise, { status: "ready", tags: [firstTag] });
+  assert.equal(original.controller.signal.aborted, true);
+  assert.equal(replacement.controller.signal.aborted, false);
+  assert.equal(__linkPreviewPreparationTest.jobs.get(first.href), replacement);
+  pending.resolve(null);
+  send.release();
 });

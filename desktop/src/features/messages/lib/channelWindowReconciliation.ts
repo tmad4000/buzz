@@ -70,6 +70,9 @@ export function reconcileChannelWindowMessages(
         ? {
             ...event,
             localKey: event.localKey ?? local.localKey,
+            ...(local.localSendSequence != null
+              ? { localSendSequence: local.localSendSequence }
+              : {}),
             ...((event.localSendIntent ?? local.localSendIntent)
               ? {
                   localSendIntent:
