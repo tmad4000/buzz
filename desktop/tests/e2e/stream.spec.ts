@@ -288,8 +288,10 @@ test("sends a message through the real relay", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("channel-general").click();
   await expect(page.getByTestId("chat-title")).toHaveText("general");
-  await page.getByTestId("message-input").fill(message);
-  await page.getByTestId("send-message").click();
+  // A recent reply can open an inline thread with its own Send button.
+  const composer = page.getByTestId("channel-composer-overlay");
+  await composer.getByTestId("message-input").fill(message);
+  await composer.getByTestId("send-message").click();
 
   await expectTimelineToContain(page, message);
 });
