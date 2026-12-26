@@ -659,6 +659,7 @@ export const ChannelPane = React.memo(function ChannelPane({
     [visibleMessages, initiatorFilter, initiatorEvidence],
   );
   const flatTimeline = timelineView.mode === "timeline" && !isHuddleTranscript;
+  const showThreads = !isHuddleTranscript && !flatTimeline;
   const inPlaceReply = useTimelineInPlaceReply({
     channelId: activeChannelId,
     flatTimeline,
@@ -731,9 +732,7 @@ export const ChannelPane = React.memo(function ChannelPane({
               {resultsSwitch}
             </div>
           ) : null}
-          {!resultsContent &&
-          (isHuddleTranscript || flatTimeline) &&
-          huddleThreadRepliesError ? (
+          {!resultsContent && !showThreads && huddleThreadRepliesError ? (
             <div className="px-5 pt-3">
               <ThreadRepliesErrorCard onRetry={onRetryHuddleThreadReplies} />
             </div>
@@ -830,13 +829,9 @@ export const ChannelPane = React.memo(function ChannelPane({
                 onMarkUnread={onMarkUnread}
                 onMarkRead={onMarkRead}
                 onReply={timelineReplyHandler}
-                onOpenThread={
-                  isHuddleTranscript || flatTimeline ? undefined : onOpenThread
-                }
+                onOpenThread={showThreads ? onOpenThread : undefined}
                 renderThreadSummary={
-                  isHuddleTranscript || flatTimeline
-                    ? undefined
-                    : renderThreadSummary
+                  showThreads ? renderThreadSummary : undefined
                 }
                 channelName={activeChannel?.name}
                 channelType={activeChannel?.channelType ?? null}
