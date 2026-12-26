@@ -1,7 +1,25 @@
 #!/usr/bin/env python3
-"""Generate fork icons from assets/fork-icon/source.svg. Python: Pillow 11.3.0, CairoSVG 2.7.1.
-Run nice -n 19 python3 scripts/generate-fork-icons.py [--check].
+"""Generate fork icons from assets/fork-icon/source.svg.
+Run scripts/fork-icons.sh [--check]. The wrapper pins Python and its packages.
+
+The macOS icon.icns is packed by Apple's iconutil (scripts/macos-icon.sh), whose
+bytes cannot be reproduced elsewhere. This script keeps that file and verifies
+that every frame in it still has the pixels generated here.
 """
+# /// script
+# requires-python = "==3.14.3"
+# dependencies = [
+#   "Pillow==11.3.0",
+#   "CairoSVG==2.7.1",
+#   "cairocffi==1.7.1",
+#   "cffi==2.1.1",
+#   "cssselect2==0.10.1",
+#   "defusedxml==0.7.1",
+#   "pycparser==3.12",
+#   "tinycss2==1.5.1",
+#   "webencodings==0.6.1",
+# ]
+# ///
 from pathlib import Path
 from io import BytesIO
 import argparse, json, hashlib, struct, math
@@ -11,6 +29,41 @@ from PIL import Image, ImageDraw, ImageChops
 ROOT=Path(__file__).resolve().parent.parent
 SOURCE=ROOT/'assets/fork-icon/source.svg'
 CHECK='--check' in __import__('sys').argv
+# Frames iconutil packs. 16px and 32px are ARGB: macOS 26.2 shows PNG data in the
+# older icp4 and icp5 entries as noise.
+ICNS_FRAMES={'ic04':16,'ic05':32,'ic11':32,'ic12':64,'ic07':128,'ic13':256,'ic08':256,'ic14':512,'ic09':512,'ic10':1024}
+def decode_argb(data,size):
+    """Decode an ICNS ARGB entry: four run-length encoded planes, alpha first."""
+    pixels=size*size;planes=bytearray();i=4
+    while i<len(data) and len(planes)<4*pixels:
+        control=data[i];i+=1
+        if control<128:planes+=data[i:i+control+1];i+=control+1
+        else:planes+=data[i:i+1]*(control-125);i+=1
+    if len(planes)!=4*pixels or i!=len(data):raise ValueError('bad ARGB data')
+    a,r,g,b=(Image.frombytes('L',(size,size),bytes(planes[n*pixels:(n+1)*pixels])) for n in range(4))
+    return Image.merge('RGBA',(r,g,b,a))
+def shown(image):
+    """Pixels as displayed. ARGB entries store colour multiplied by alpha, which
+    rounds it, so the stored colour of a translucent pixel can be one step off."""
+    data=image.tobytes()
+    return bytes(value if n%4==3 else (value*data[n|3]+127)//255 for n,value in enumerate(data))
+def icns_problem(data,frames):
+    """Say why a packed macOS icon does not show exactly these frames, or None."""
+    if data[:4]!=b'icns' or int.from_bytes(data[4:8],'big')!=len(data):return 'not an icns file'
+    entries={};i=8
+    while i<len(data):
+        length=int.from_bytes(data[i+4:i+8],'big')
+        if length<8:return 'damaged entry'
+        entries[data[i:i+4].decode('latin-1')]=data[i+8:i+length];i+=length
+    entries.pop('info',None)
+    if entries.keys()!=ICNS_FRAMES.keys():return f'unexpected entries {sorted(entries.keys()^ICNS_FRAMES.keys())}'
+    for tag,size in ICNS_FRAMES.items():
+        entry=entries[tag]
+        if (entry[:4]==b'ARGB')!=(tag in ('ic04','ic05')):return f'wrong encoding in {tag}'
+        try:frame=decode_argb(entry,size) if entry[:4]==b'ARGB' else Image.open(BytesIO(entry)).convert('RGBA')
+        except (OSError,ValueError) as error:return f'{tag}: {error}'
+        if frame.size!=(size,size) or shown(frame)!=shown(frames[size]):return f'different pixels in {tag}'
+    return None
 def raster_source(data):
     # CairoSVG does not evaluate viewport media queries like browsers. Select the
     # bitmap optical variant explicitly after padding, leaving CSS to SVG viewers.
@@ -89,20 +142,15 @@ for size in (16,32,64,128,256,512):
 contents={'images':[{'idiom':'mac','size':f'{s}x{s}','scale':f'{d}x','filename':f'icon_{s}x{s}{"@2x" if d==2 else ""}.png'} for s in (16,32,128,256,512) for d in (1,2)],'info':{'version':1,'author':'xcode'}}
 outputs[ROOT/'assets/fork-icon/AppIcon.appiconset/Contents.json']=(json.dumps(contents,indent=2)+'\n').encode()
 base=ROOT/('packages/desktop/assets' if paseo else 'desktop/src-tauri/icons')
-for ext in ('icns','ico'):
- out=BytesIO()
- if ext=='icns':
-  chunks=[]
-  for tag,size in [('icp4',16),('ic11',32),('icp5',32),('ic12',64),('ic07',128),('ic13',256),('ic08',256),('ic14',512),('ic09',512),('ic10',1024)]:
-   data=cache[((size,size),'mac')][1];chunks.append(tag.encode()+struct.pack('>I',len(data)+8)+data)
-  body=b''.join(chunks);out.write(b'icns'+struct.pack('>I',len(body)+8)+body)
- else:
-  sizes=(16,32,64,128,256);frames=[cache[((size,size),'mac')][1] for size in sizes]
-  out.write(struct.pack('<HHH',0,1,len(sizes)));offset=6+16*len(sizes)
-  for size,data in zip(sizes,frames):
-   out.write(struct.pack('<BBBBHHII',size%256,size%256,0,0,1,32,len(data),offset));offset+=len(data)
-  for data in frames:out.write(data)
- outputs[base/f'icon.{ext}']=out.getvalue()
+icns=(base/'icon.icns').read_bytes()
+icns_error=icns_problem(icns,{size:cache[((size,size),'mac')][0] for size in ICNS_FRAMES.values()})
+outputs[base/'icon.icns']=icns
+out=BytesIO();sizes=(16,32,64,128,256);frames=[cache[((size,size),'mac')][1] for size in sizes]
+out.write(struct.pack('<HHH',0,1,len(sizes)));offset=6+16*len(sizes)
+for size,data in zip(sizes,frames):
+ out.write(struct.pack('<BBBBHHII',size%256,size%256,0,0,1,32,len(data),offset));offset+=len(data)
+for data in frames:out.write(data)
+outputs[base/'icon.ico']=out.getvalue()
 # Web favicon identity only; marketing logo is outside scope.
 favicon=ROOT/('packages/website/public' if paseo else 'admin-web/public')
 outputs[favicon/'favicon.svg']=SOURCE.read_bytes()
@@ -209,4 +257,5 @@ for p,data in outputs.items():
  if CHECK:
   if not p.exists() or p.read_bytes()!=data:raise SystemExit(f'Drift: {p.relative_to(ROOT)}')
  else:p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
+if icns_error:raise SystemExit(f'Drift: {(base/"icon.icns").relative_to(ROOT)}: {icns_error}. Run scripts/macos-icon.sh on a Mac, then scripts/fork-icons.sh again.')
 print(f'{"Verified" if CHECK else "Generated"} {len(outputs)} assets from {SOURCE.relative_to(ROOT)}')
