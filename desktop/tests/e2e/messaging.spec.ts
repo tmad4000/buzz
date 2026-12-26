@@ -4954,12 +4954,37 @@ test("the channel view selector leaves Reply and the first result unobstructed",
     });
     return center - (await bottom());
   };
-  // Place Reply in the first strip immediately below the measured header.
-  await page.mouse.wheel(0, Math.round((await offset()) - 16));
-  await row.hover();
+  // Correct for virtualized rows finishing measurement after the view switch.
+  // Hovering via a locator here can scroll the row back to the viewport center.
   await expect
-    .poll(async () => Math.abs((await offset()) - 16))
+    .poll(async () => {
+      const delta = Math.round((await offset()) - 16);
+      if (Math.abs(delta) >= 8) await page.mouse.wheel(0, delta);
+      return Math.abs(delta);
+    })
     .toBeLessThan(8);
-  await reply.click();
-  await expect(page.getByTestId("message-thread-panel")).toBeVisible();
+  const point = await reply.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  // Approach Reply from the message body to expose the floating action bar.
+  const bodyY = await row.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  });
+  await page.mouse.move(point.x, bodyY);
+  await page.mouse.move(point.x, point.y, { steps: 8 });
+  expect(Math.abs((await offset()) - 16)).toBeLessThan(8);
+  await expect
+    .poll(() =>
+      reply.evaluate(
+        (b, p) => b.contains(document.elementFromPoint(p.x, p.y)),
+        point,
+      ),
+    )
+    .toBe(true);
+  await page.mouse.click(point.x, point.y);
+  const thread = page.getByTestId("message-thread-panel");
+  await expect(thread).toBeVisible();
+  await expect(thread).toContainText("Selector check 22");
 });
