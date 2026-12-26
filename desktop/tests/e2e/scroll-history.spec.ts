@@ -22,6 +22,25 @@ async function getTimelineMetrics(page: import("@playwright/test").Page) {
   });
 }
 
+// A synthetic scroll event can leave the virtualizer pinned to the bottom.
+// Wheel input changes the reader position as well as the DOM scroll offset.
+async function wheelToFraction(
+  page: import("@playwright/test").Page,
+  fraction: number,
+) {
+  const metrics = await getTimelineMetrics(page);
+  const target = (metrics.scrollHeight - metrics.clientHeight) * fraction;
+  await page.mouse.wheel(0, target - metrics.scrollTop);
+  // Wait for the browser to consume this wheel event before measuring the
+  // delta for the next one. Do not send corrective scrolls after the pass.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
 async function getFirstVisibleMessage(page: import("@playwright/test").Page) {
   return page.getByTestId("message-timeline").evaluate((element) => {
     const timeline = element as HTMLDivElement;
@@ -367,9 +386,12 @@ test("does not teleport upward when user abandons fetch by jumping to bottom", a
   );
 
   await page.evaluate(() => {
+    // Distinct timestamps keep the last row deterministic across a refetch.
+    const now = Math.floor(Date.now() / 1000);
     for (let index = 0; index < 40; index += 1) {
       window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__?.({
         channelName: "general",
+        createdAt: now + index + 1,
         content: `visible current ${index}\nsecond line ${index}`,
       });
     }
@@ -383,15 +405,9 @@ test("does not teleport upward when user abandons fetch by jumping to bottom", a
   await page.getByTestId("channel-general").click();
   await expect(page.getByTestId("chat-title")).toHaveText("general");
   const timeline = page.getByTestId("message-timeline");
-  // Setup gate: confirm the channel rendered at least one message row.
-  // The original draft asserted toContainText("visible current 39") --
-  // i.e. the last seeded message text must be in the timeline -- which
-  // accidentally encodes a non-virtualized contract. A Virtuoso-rendered
-  // timeline mounts a window of rows; the LAST seeded row may not be in
-  // that window if the implementation doesn't start at the bottom (which
-  // is itself a separate concern, validated below by `baseline` being
-  // pinned to scrollHeight).
-  await expect(timeline.locator("[data-message-id]").first()).toBeVisible();
+  await expect(timeline.locator("[data-message-id]").last()).toContainText(
+    "visible current 39",
+  );
 
   // Pace the next history fetch so we have a deterministic window to abandon
   // it. The window must be longer than the time required for the wheel-up
@@ -424,27 +440,43 @@ test("does not teleport upward when user abandons fetch by jumping to bottom", a
     baseline.scrollHeight - 2,
   );
 
-  // Scroll up to trigger the older-history fetch. We drive this through
-  // real wheel input rather than `scrollTop = 180; dispatchEvent("scroll")`
-  // because that direct-mutation pattern only works against a naive
-  // scroll container -- a virtualizer like Virtuoso can intercept or
-  // re-assert its tracked scroll position, leaving the outer element's
-  // scrollTop pinned to the bottom even after the write. mouse.wheel
-  // dispatches a real WheelEvent that whichever element owns scrolling
-  // must honor. Wheel up in 2000-delta chunks (the browser applies its
-  // own delta scaling so the actual scrolled distance is typically a
-  // fraction of this) until scrollTop crosses below 500 or we hit a
-  // step cap.
+  // Capture the actual bottom row and its gap above the composer. The
+  // overlay height varies with the toolbar, status and text scale.
+  const bottomRow = () =>
+    timeline.evaluate((element) => {
+      const row = Array.from(
+        element.querySelectorAll<HTMLElement>("[data-message-id]"),
+      ).at(-1);
+      const composer = document.querySelector(
+        '[data-testid="message-composer"]',
+      );
+      if (!row || !composer) throw new Error("Missing message or composer");
+      return {
+        id: row.dataset.messageId,
+        gap:
+          composer.getBoundingClientRect().top -
+          row.getBoundingClientRect().bottom,
+      };
+    });
+  const initialRow = await bottomRow();
+  expect(initialRow.gap).toBeGreaterThanOrEqual(-2);
+
+  // A wheel can cross the threshold while row measurements are still
+  // changing. Require two settled samples near the top before abandoning.
   await timeline.hover();
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const metrics = await getTimelineMetrics(page);
-    if (metrics.scrollTop < 500) {
-      break;
-    }
-    await page.mouse.wheel(0, -2000);
-    await page.waitForTimeout(25);
-  }
-  await page.waitForTimeout(150);
+  await expect
+    .poll(
+      async () => {
+        if ((await getTimelineMetrics(page)).scrollTop >= 500) {
+          await page.mouse.wheel(0, -2000);
+          return false;
+        }
+        await page.waitForTimeout(150);
+        return (await getTimelineMetrics(page)).scrollTop < 500;
+      },
+      { intervals: [25, 50, 100], timeout: 4000 },
+    )
+    .toBe(true);
 
   const duringFetch = await getTimelineMetrics(page);
   // Sanity: we did move away from the bottom and the prepend has NOT yet
@@ -490,27 +522,19 @@ test("does not teleport upward when user abandons fetch by jumping to bottom", a
     afterAbandon.scrollTop + afterAbandon.clientHeight,
   ).toBeGreaterThanOrEqual(afterAbandon.scrollHeight - 2);
 
-  // Now wait for the prepend to resolve. scrollHeight grows when older
-  // messages land; we poll for that growth and then assert we are STILL
-  // at the bottom (no upward teleport to the abandoned anchor).
-  //
-  // Timeout: 12s. The wheel-up + smooth-abandon path can burn 2-3s of the
-  // 5s channelWindowDelayMs window before this poll begins, so the prepend may not
-  // land for another 2-3s. On a loaded CI runner that squeezes a tight 6s
-  // budget into a timeout (the prepend is a deterministic 5s mock timer, so
-  // the only failure mode is waiting too little); 12s leaves comfortable
-  // margin without weakening the assertion below.
-  await expect
-    .poll(
-      async () => {
-        const metrics = await getTimelineMetrics(page);
-        return metrics.scrollHeight > afterAbandon.scrollHeight + 1000
-          ? "resolved"
-          : "pending";
-      },
-      { timeout: 12_000 },
-    )
-    .toBe("resolved");
+  // The virtualizer can revise estimates while rows mount. Observe the
+  // actual fetch and the loading indicator instead of a scrollHeight delta.
+  const inflight = () =>
+    page.evaluate(
+      () =>
+        (window as Window & { __CHANNEL_WINDOW_INFLIGHT__?: number })
+          .__CHANNEL_WINDOW_INFLIGHT__,
+    );
+  expect(await inflight()).toBe(1);
+  await expect.poll(inflight, { timeout: 12_000 }).toBe(0);
+  await expect(page.getByTestId("message-timeline-fetching-older")).toHaveCount(
+    0,
+  );
 
   // (a) Geometry: timeline settles back to bottom. The durable bottom owner
   // batches ResizeObserver-driven geometry correction into requestAnimationFrame,
@@ -527,32 +551,12 @@ test("does not teleport upward when user abandons fetch by jumping to bottom", a
     )
     .toBe(true);
 
-  // (b) DOM: the last rendered [data-message-id] sits within 2px of the
-  // timeline's bottom edge. This catches a class of bugs where the geometry
-  // looks bottom-pinned but the row landed off-screen due to padding/
-  // composer-spacer drift.
-  const lastRowOffset = await timeline.evaluate((element) => {
-    const t = element as HTMLDivElement;
-    const messages = Array.from(
-      t.querySelectorAll<HTMLElement>("[data-message-id]"),
-    );
-    if (messages.length === 0) {
-      return null;
-    }
-    const last = messages[messages.length - 1];
-    const timelineRect = t.getBoundingClientRect();
-    const rowRect = last.getBoundingClientRect();
-    return timelineRect.bottom - rowRect.bottom;
-  });
-  expect(lastRowOffset).not.toBeNull();
-  // Allow up to one composer-height worth of slack here: the composer overlay
-  // can legitimately float above the timeline's clientHeight floor. The
-  // important regression we are catching is "last row teleported hundreds
-  // of pixels up", not "last row sits 40px above the floor due to overlay".
-  // If the new design uses a Footer spacer matching composer height, this
-  // value should be small. We assert <= 200 to be tolerant of design choice
-  // while still catching teleport-class regressions.
-  expect(lastRowOffset as number).toBeLessThanOrEqual(200);
+  // A pinned scrollbar alone cannot detect a displaced message. Check
+  // the same row still clears the composer at its original position.
+  const finalRow = await bottomRow();
+  expect(finalRow.id).toBe(initialRow.id);
+  expect(finalRow.gap).toBeGreaterThanOrEqual(-2);
+  expect(Math.abs(finalRow.gap - initialRow.gap)).toBeLessThanOrEqual(2);
 });
 
 const SYNTHETIC_WIDE_IMAGE_SHA =
@@ -1225,18 +1229,11 @@ test("mounted rows cover the viewport beneath the composer in both directions", 
     return element && element.scrollHeight > element.clientHeight * 3;
   });
 
+  await timeline.hover();
   const settleAtTargetFrom = async (startFraction: number) => {
-    await timeline.evaluate((element, fraction) => {
-      const maxOffset = element.scrollHeight - element.clientHeight;
-      element.scrollTop = maxOffset * fraction;
-      element.dispatchEvent(new Event("scroll", { bubbles: true }));
-    }, startFraction);
+    await wheelToFraction(page, startFraction);
     await page.waitForTimeout(100);
-    await timeline.evaluate((element) => {
-      const maxOffset = element.scrollHeight - element.clientHeight;
-      element.scrollTop = maxOffset / 2;
-      element.dispatchEvent(new Event("scroll", { bubbles: true }));
-    });
+    await wheelToFraction(page, 0.5);
     await expect
       .poll(() =>
         timeline.evaluate((element) => {
@@ -1343,17 +1340,18 @@ test("fast middle-page scroll settles with continuous mounted coverage", async (
     )
     .toBeGreaterThan(scrollHeightBeforePrepend + 2_000);
 
-  // Simulate a fast trackpad pass through several middle-page ranges, then
-  // stop. The final evaluate emits the last scroll event; all coverage samples
-  // after it are passive observations.
-  await timeline.evaluate((element) => {
-    const maxOffset = element.scrollHeight - element.clientHeight;
-    for (const fraction of [0.72, 0.28, 0.64, 0.36, 0.58, 0.44, 0.52]) {
-      element.scrollTop = maxOffset * fraction;
-      element.dispatchEvent(new Event("scroll", { bubbles: true }));
-    }
-  });
+  // After the last wheel, only observe. A corrective scroll here could
+  // hide a stale mounted range.
+  await timeline.hover();
+  for (const fraction of [0.72, 0.28, 0.64, 0.36, 0.58, 0.44, 0.52]) {
+    await wheelToFraction(page, fraction);
+  }
   await page.waitForTimeout(250);
+  const settled = await getTimelineMetrics(page);
+  const position =
+    settled.scrollTop / (settled.scrollHeight - settled.clientHeight);
+  expect(position).toBeGreaterThan(0.4);
+  expect(position).toBeLessThan(0.65);
 
   const viewportCoverage = () =>
     timeline.evaluate((element) => {
