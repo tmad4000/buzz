@@ -33,7 +33,9 @@ async function spoofMacPlatform(page: import("@playwright/test").Page) {
 }
 
 async function firstNavButtonX(page: import("@playwright/test").Page) {
-  const toggle = page.locator('[data-testid="app-top-chrome"] button').first();
+  const toggle = page
+    .getByTestId("app-top-chrome")
+    .getByRole("button", { name: "Toggle Sidebar", exact: true });
   await expect(toggle).toBeVisible();
   const box = await toggle.boundingBox();
   expect(box).not.toBeNull();
@@ -65,19 +67,25 @@ async function expectTopChromeFixedHeight(
 async function expectNavButtonsFixedSize(
   page: import("@playwright/test").Page,
 ) {
-  const buttons = page.locator('[data-testid="app-top-chrome"] button');
-  const count = await buttons.count();
-  expect(count).toBeGreaterThan(0);
-  for (let i = 0; i < count; i += 1) {
-    const button = buttons.nth(i);
-    const label = await button.getAttribute("aria-label");
-    const isHistoryButton = label === "Go back" || label === "Go forward";
+  const bar = page.getByTestId("app-top-chrome");
+  // Only the three controls beside the traffic lights have fixed dimensions.
+  // The version button contains text and follows the user's text scale.
+  const stamp = bar.getByTestId("header-version");
+  await expect(stamp).toBeVisible();
+  const stampBox = await stamp.boundingBox();
+  if (!stampBox) throw new Error("Missing version button bounds");
+  for (const [name, width] of [
+    ["Toggle Sidebar", NAV_BUTTON_SIZE],
+    ["Go back", HISTORY_BUTTON_WIDTH],
+    ["Go forward", HISTORY_BUTTON_WIDTH],
+  ] as const) {
+    const button = bar.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
     const box = await button.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box?.width ?? 0).toBe(
-      isHistoryButton ? HISTORY_BUTTON_WIDTH : NAV_BUTTON_SIZE,
-    );
-    expect(box?.height ?? 0).toBe(NAV_BUTTON_SIZE);
+    if (!box) throw new Error("Missing navigation button bounds");
+    expect(box.width).toBe(width);
+    expect(box.height).toBe(NAV_BUTTON_SIZE);
+    expect(box.x + box.width).toBeLessThanOrEqual(stampBox.x);
   }
 }
 
