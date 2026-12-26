@@ -15,11 +15,6 @@ ignore = [
     # remove these when upstream catches up.
     { id = "RUSTSEC-2026-0194", reason = "transitive via rust-s3 and mesh-llm→plist; trusted-input XML only; no upstream fix available yet" },
     { id = "RUSTSEC-2026-0195", reason = "transitive via rust-s3 and mesh-llm→plist; trusted-input XML only; no upstream fix available yet" },
-    # webpki-roots 0.26.11 bundles no certificates: it re-exports webpki-roots 1,
-    # which the lockfile pins at the patched 1.0.10. tokio-tungstenite 0.28/0.29
-    # (via axum and nostr-sdk) still require ^0.26, and no patched 0.26 release
-    # exists. Remove when those consumers move to webpki-roots 1.
-    { id = "RUSTSEC-2026-0381", reason = "only webpki-roots 0.26.11 remains: a shim re-exporting the patched 1.0.10; required by tokio-tungstenite 0.28/0.29" },
 ]
 
 [licenses]
