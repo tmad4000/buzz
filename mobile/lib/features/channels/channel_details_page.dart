@@ -795,7 +795,7 @@ Widget _channelOrderRow(BuildContext context, WidgetRef ref, String channelId) {
     key: const ValueKey('channel-details-order'),
     icon: BuzzIcons.arrowUpDown,
     title: 'Order',
-    value: timeline ? 'Timeline' : 'Threads',
+    subtitle: timeline ? 'Timeline' : 'Threads',
     trailing: const _ChannelDetailsChevron(),
     onTap: () => showBuzzModalBottomSheet<void>(
       context: context,
